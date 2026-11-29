@@ -12,6 +12,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -21,14 +22,16 @@ def main() -> int:
     parser.add_argument("--vectors", default="protocol/vectors")
     parser.add_argument("--out", default="artifacts/arch-report.json")
     args = parser.parse_args()
+    start = time.monotonic()
     proc = subprocess.run([args.bin, args.vectors], capture_output=True, text=True)
+    duration_ms = max(1, int((time.monotonic() - start) * 1000))
     status = "passed" if proc.returncode == 0 else "failed"
     report = {
         "schema": "urc-cts-report/v1",
         "suite": "arch",
         "target": args.bin,
         "started_at": str(Path.cwd()),
-        "cases": [{"id": "CTS-K-01", "status": status, "duration_ms": 0,
+        "cases": [{"id": "CTS-K-01", "status": status, "duration_ms": duration_ms,
                    "detail": (proc.stdout or proc.stderr)[-500:]}],
         "summary": {"passed": 1 if status == "passed" else 0,
                      "failed": 0 if status == "passed" else 1, "skipped": 0, "xfail": 0},
