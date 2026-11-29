@@ -13,6 +13,9 @@ rc=${PIPESTATUS[0]}
 if [ "$rc" -ne 0 ]; then
   echo "--- ctest failure summary ---"
   grep -E 'Test +#|Failed|FAILED|error:|Assertion|assert' "$log" | head -60 || true
+  awk '/The following tests FAILED/{flag=1} flag{print}' "$log" | head -20 | while IFS= read -r line; do
+    echo "::error::ctest: ${line}"
+  done
   grep -E 'Failed|FAILED|error:|Assertion|assert' "$log" | head -20 | while IFS= read -r line; do
     echo "::error::ctest: ${line}"
   done
