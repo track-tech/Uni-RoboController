@@ -4,28 +4,38 @@
 
 | 文件 | 说明 |
 |---|---|
-| `app-mockup.html` | 可编辑的 HTML/CSS 视觉稿源文件（2560×1440） |
-| `app-mockup.png` | 渲染图（2560×1440），用于评审/分享 |
+| `app-mockup-v2.html` / `app-mockup-v2.png` | **当前版本（视觉方向 02）**：参考妙动 Mondo / Beni App 的浅色相机语言 |
+| `app-mockup.html` / `app-mockup.png` | 旧版（视觉方向 01，深色工业风），保留对比 |
+| `video-field.jpg` | v2 视频画面占位照片，来自 Unsplash（免费使用） |
 
-## 画面内容
+## v2 设计要点
 
-1. **发现与配对**（左）：广播发现雷达、已配对/未配对机器人卡片、最近连接、安全边界提示。
-2. **沉浸式控制**（中，横屏）：全屏视频、双摇杆、急停、动作按钮、FSM/看门狗/链路 HUD、遥测条。
-3. **模型与状态**（右）：URDF 视图、关节状态/限位、遥测、模型包哈希与诊断。
-4. **安全控制链路**：App 输入 → 加密 UDP → Agent 消费 → 看门狗/急停。
+参考 [Mondo Robotics / Beni App](https://www.mondorobotics.com/zh-cn/pages/app) 的消费级相机交互：
+
+1. **相机优先**：实时图传占据视觉中心，控制浮层贴在边缘，不做重面板。
+2. **一指操控**：大圆盘 + 速度环 + 红色 STOP，驾驶逻辑接近游戏手柄。
+3. **轻量温暖**：暖白底、黑色大标题、橙色点缀；白色细线图标。
+4. **安全藏在底层**：急停常驻、看门狗/锁存/死手不抢主界面；危险动作才二次确认。
+5. **信息层级**：连接页只保留机器人、连接、附近设备；模型页把 URDF、关节、遥测分层。
+
+## 画面内容（v2）
+
+1. **连接**（左）：机器人主视觉、连接解锁、扫码/手动 IP、附近设备、最近连接。
+2. **驾驶**（中）：视频、跟踪框、录制、驾驶/模型切换、速度环、大圆盘、STOP、看门狗提示。
+3. **模型**（右）：URDF 视图、关节状态/限位、遥测、模型包校验。
 
 ## 设计约束
 
 - 依据 [06-android-app.md](../06-android-app.md) 与 [00-scope.md](../00-scope.md) 的 v1 基础档；
   深度/点云/地图/关节命令属 v1.1 增强档，未在本稿展示。
 - App 不是安全边界：急停、看门狗、限位、仲裁由机器人端执行；界面只负责输入与状态呈现。
-- 深色主题、横屏控制页、常驻急停；视频以 H.264 低延迟为主，测试图/示意画面为概念渲染。
+- v2 的浅色相机语言只借鉴公开 App 的交互与视觉方向，不复制其品牌资产。
 
 ## 重新生成
 
 ```powershell
 $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 & $edge --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 `
-  --window-size=2560,1440 --screenshot=docs/design/app-mockup.png `
-  'file:///F:/DSH_WS/Uni-RoboController/docs/design/app-mockup.html'
+  --window-size=2560,1440 --screenshot=docs/design/app-mockup-v2.png `
+  'file:///F:/DSH_WS/Uni-RoboController/docs/design/app-mockup-v2.html'
 ```

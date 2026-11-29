@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Uni-RoboController · Android v1 视觉稿 02</title>
+<style>
+  :root{
+    --bg:#F2F1ED; --screen:#FBFAF7; --card:#FFFFFF; --soft:#EFEEE9;
+    --ink:#141414; --muted:#8C8B86; --line:#E4E2DC;
+    --orange:#FF5A1F; --red:#E8442E; --green:#25B36B;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:2560px;height:1440px;overflow:hidden;background:var(--bg);
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif;color:var(--ink)}
+  .stage{position:relative;width:2560px;height:1440px;overflow:hidden;background:
+    radial-gradient(900px 700px at 15% 20%,rgba(255,255,255,.9),transparent 60%),
+    radial-gradient(1000px 800px at 92% 0%,rgba(255,255,255,.85),transparent 55%),
+    linear-gradient(150deg,#F4F3EF 0%,#F1F0EB 60%,#EDECE6 100%);}
+  .grain{position:absolute;inset:0;opacity:.35;pointer-events:none;
+    background-image:radial-gradient(rgba(0,0,0,.045) .6px,transparent .6px);background-size:4px 4px}
+  .orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.5}
+  .o1{width:520px;height:520px;left:780px;top:40px;background:rgba(255,196,150,.35)}
+  .o2{width:620px;height:620px;left:120px;top:720px;background:rgba(210,225,240,.5)}
+
+  header{position:absolute;left:150px;top:72px;z-index:8}
+  .kicker{display:flex;align-items:center;gap:12px;font-size:15px;letter-spacing:.18em;color:#6E6D68;
+    font-weight:700;text-transform:uppercase}
+  .kicker .dot{width:9px;height:9px;border-radius:50%;background:var(--orange)}
+  .kicker .line{width:54px;height:1px;background:#C8C6BF}
+  h1{font-size:62px;line-height:1.08;letter-spacing:-.03em;font-weight:800;margin-top:18px}
+  h1 span{font-size:24px;font-weight:600;color:#8C8B86;letter-spacing:.02em;margin-left:14px}
+  .lead{margin-top:14px;font-size:20px;color:#6F6E68;letter-spacing:.01em}
+  .lead b{color:#141414;font-weight:700}
+
+  .trajectory{position:absolute;inset:0;pointer-events:none;z-index:1}
+  .trajectory path{stroke:var(--orange);stroke-width:3;stroke-dasharray:10 14;fill:none;opacity:.65}
+
+  .phone{position:absolute;z-index:5;background:#0B0B0B;border-radius:62px;padding:12px;
+    box-shadow:0 50px 90px rgba(25,22,18,.22),0 12px 28px rgba(25,22,18,.12),inset 0 0 0 1px rgba(255,255,255,.06)}
+  .phone:after{content:"";position:absolute;inset:6px;border-radius:56px;border:1px solid rgba(255,255,255,.08);pointer-events:none}
+  .screen{position:relative;width:100%;height:100%;border-radius:50px;overflow:hidden;background:var(--screen)}
+  .notch{position:absolute;left:50%;top:11px;transform:translateX(-50%);width:112px;height:27px;border-radius:16px;background:#0B0B0B;z-index:60}
+  .statusbar{height:42px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 24px;font-size:13px;font-weight:700;color:#1A1A1A;position:relative;z-index:55}
+  .statusbar .right{display:flex;align-items:center;gap:7px}
+  .sig{display:flex;align-items:flex-end;gap:2px;height:10px}
+  .sig i{width:3px;border-radius:1px;background:#1A1A1A}
+  .sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:6px}.sig i:nth-child(3){height:8px}.sig i:nth-child(4){height:10px;opacity:.25}
+  .batt{width:20px;height:10px;border-radius:3px;border:1.4px solid #1A1A1A;position:relative}
+  .batt:after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:11px;border-radius:1px;background:#1A1A1A}
+  .batt:before{content:"";position:absolute;right:-3px;top:3px;width:2px;height:4px;border-radius:1px;background:#1A1A1A}
+
+  /* ---------- connect ---------- */
+  .connect{left:150px;top:330px;width:400px;height:930px}
+  .cin{padding:0 22px}
+  .chead{display:flex;align-items:center;margin-top:4px}
+  .chead .t{font-size:27px;font-weight:800;letter-spacing:-.02em}
+  .chead .icons{margin-left:auto;display:flex;gap:8px}
+  .icbtn{width:38px;height:38px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:#1A1A1A}
+  .hero{position:relative;height:248px;margin-top:2px;display:flex;align-items:center;justify-content:center}
+  .hero .halo{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);width:270px;height:190px;
+    background:radial-gradient(ellipse,rgba(255,255,255,.95),rgba(255,255,255,.35) 55%,transparent 72%)}
+  .hero .dash{position:absolute;left:0;right:0;top:50%;height:1px;background:
+    repeating-linear-gradient(90deg,var(--orange) 0 6px,transparent 6px 14px);opacity:.45}
+  .hero svg{position:relative;z-index:2;filter:drop-shadow(0 24px 26px rgba(60,50,40,.16))}
+  .devname{font-size:25px;font-weight:800;letter-spacing:-.02em;text-align:center;margin-top:2px}
+  .devsub{text-align:center;font-size:12px;color:var(--muted);margin-top:6px;letter-spacing:.02em}
+  .ready{display:flex;justify-content:center;margin-top:10px}
+  .ready span{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#1C7B4B;
+    background:#E7F5EC;border-radius:999px;padding:6px 11px}
+  .ready i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .cta{height:56px;border-radius:18px;background:#141414;color:#fff;display:flex;align-items:center;justify-content:center;
+    gap:9px;font-size:15px;font-weight:700;margin-top:16px;box-shadow:0 14px 24px rgba(20,20,20,.18)}
+  .cta .arr{width:22px;height:22px;border-radius:50%;background:var(--orange);display:grid;place-items:center;font-size:12px}
+  .ghostrow{display:flex;gap:8px;margin-top:10px}
+  .ghost{flex:1;height:40px;border-radius:13px;background:#EFEEE9;display:flex;align-items:center;justify-content:center;gap:6px;
+    font-size:11px;font-weight:700;color:#3A3935}
+  .sec{display:flex;align-items:center;margin-top:20px;font-size:11px;color:#8C8B86}
+  .sec b{font-size:13px;color:#141414;margin-right:7px}
+  .sec span{margin-left:auto;font-size:10px;color:#A3A19B}
+  .devcard{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
+    border-radius:18px;padding:11px 11px;margin-top:9px;box-shadow:0 8px 20px rgba(40,35,28,.04)}
+  .thumb{width:48px;height:48px;border-radius:14px;background:#F1F0EB;display:grid;place-items:center;flex:none}
+  .devcard .nm{font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px}
+  .devcard .mt{font-size:9px;color:#8C8B86;margin-top:4px}
+  .pill{font-size:8px;border-radius:999px;padding:3px 7px;background:#E7F5EC;color:#1C7B4B;font-weight:700}
+  .pill.gray{background:#EFEEE9;color:#7B7A75}
+  .devcard .go{margin-left:auto;width:34px;height:34px;border-radius:50%;background:#141414;color:#fff;display:grid;place-items:center;flex:none}
+  .recent{display:flex;align-items:center;gap:8px;padding:10px 2px;font-size:10px;color:#77766F;border-bottom:1px solid #EDEBE5}
+  .recent .rd{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .recent .rt{margin-left:auto;color:#A3A19B}
+  .homebar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:110px;height:4px;border-radius:3px;background:#141414;opacity:.22;z-index:65}
+
+  /* ---------- pilot ---------- */
+  .pilot{left:610px;top:240px;width:460px;height:1020px;border-radius:68px;padding:13px}
+  .pilot .screen{border-radius:55px}
+  .pin{padding:0 20px}
+  .phead{display:flex;align-items:center;gap:10px;margin-top:2px;height:44px}
+  .phead .back{width:34px;height:34px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:#1A1A1A}
+  .phead .name{font-size:15px;font-weight:800;letter-spacing:-.01em;margin:0 auto;transform:translateX(-8px)}
+  .phead .icons{display:flex;gap:7px}
+  .video{position:relative;height:242px;border-radius:24px;overflow:hidden;margin-top:5px;background:#BBD6E6;
+    box-shadow:0 16px 30px rgba(50,45,35,.12)}
+  .video .scene{position:absolute;inset:0;background:url('video-field.jpg') center 58%/cover no-repeat}
+  .video .scene:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,8,.18),transparent 30%,rgba(10,12,8,.22))}
+  .feedrobot{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);z-index:2;filter:drop-shadow(0 10px 12px rgba(0,0,0,.38))}
+  .video .top{position:absolute;left:10px;right:10px;top:9px;display:flex;align-items:center;gap:6px;z-index:4}
+  .vicon{width:26px;height:26px;border-radius:50%;background:rgba(20,20,20,.24);backdrop-filter:blur(5px);
+    display:grid;place-items:center;color:#fff}
+  .vbatt{display:flex;align-items:center;gap:4px;height:24px;border-radius:999px;background:rgba(255,255,255,.9);
+    padding:0 7px;font-size:9px;font-weight:800;color:#1C7B4B}
+  .vbatt .bar{width:20px;height:8px;border-radius:2px;border:1px solid #25B36B;position:relative}
+  .vbatt .bar:after{content:"";position:absolute;left:1px;top:1px;bottom:1px;width:14px;background:#25B36B;border-radius:1px}
+  .vstore{height:24px;border-radius:999px;background:rgba(255,255,255,.9);display:flex;align-items:center;gap:4px;
+    padding:0 8px;font-size:9px;font-weight:700;color:#2E2D2A}
+  .rec{width:34px;height:34px;border-radius:50%;background:var(--red);border:3px solid rgba(255,255,255,.95);
+    margin-left:auto;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  .trackbox{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:144px;height:100px;
+    border:1.5px solid rgba(255,255,255,.9);border-radius:8px;z-index:3}
+  .trackbox:before,.trackbox:after{content:"";position:absolute;width:12px;height:12px;border-color:#fff;border-style:solid}
+  .trackbox:before{left:-1.5px;top:-1.5px;border-width:2px 0 0 2px}
+  .trackbox:after{right:-1.5px;bottom:-1.5px;border-width:0 2px 2px 0}
+  .tracklabel{position:absolute;left:50%;top:calc(56% + 54px);transform:translateX(-50%);font-size:7px;color:#fff;
+    background:rgba(20,20,20,.35);padding:3px 6px;border-radius:5px;backdrop-filter:blur(4px);z-index:4}
+  .vbottom{position:absolute;left:10px;right:10px;bottom:9px;display:flex;align-items:center;gap:5px;z-index:4}
+  .badge{font-size:8px;font-weight:800;color:#fff;background:rgba(20,20,20,.42);border-radius:5px;padding:4px 6px;backdrop-filter:blur(4px)}
+  .badge.line{border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.15)}
+  .vbottom .right{margin-left:auto;display:flex;gap:5px}
+  .tabs{display:flex;background:#EFEEE9;border-radius:16px;padding:4px;margin-top:12px}
+  .tab{flex:1;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:11px;
+    font-weight:700;color:#8C8B86}
+  .tab.on{background:#fff;color:#141414;box-shadow:0 4px 10px rgba(40,35,28,.08)}
+  .statusrow{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .gauge{position:relative;width:74px;height:74px;border-radius:50%;background:
+    conic-gradient(var(--orange) 0 28%,#E6E4DE 28% 100%);display:grid;place-items:center;flex:none}
+  .gauge:after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--screen)}
+  .gauge .in{position:relative;z-index:2;text-align:center;line-height:1.05}
+  .gauge .v{font-size:17px;font-weight:800;letter-spacing:-.03em}
+  .gauge .u{font-size:6px;color:#8C8B86;font-weight:700;letter-spacing:.06em;margin-top:2px}
+  .gauge .k{font-size:6px;color:#A3A19B;letter-spacing:.08em;margin-top:1px}
+  .sbtn{width:48px;height:48px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:#2A2926}
+  .sbtn.small{width:42px;height:42px}
+  .armpill{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:9px;font-weight:800;color:#1C7B4B;
+    background:#E7F5EC;border-radius:999px;padding:7px 10px}
+  .armpill i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .wheelwrap{position:relative;height:330px;margin-top:10px;display:flex;align-items:center;justify-content:center}
+  .wheel{position:relative;width:288px;height:288px;border-radius:50%;background:#ECEBE5;display:grid;place-items:center}
+  .wheel:before{content:"";position:absolute;inset:19px;border-radius:50%;background:var(--screen);border:1px solid #E7E5DF}
+  .paddle{position:absolute;left:-7px;top:50%;transform:translateY(-50%);width:34px;height:126px;border-radius:22px;
+    background:#F7F6F2;box-shadow:0 8px 18px rgba(40,35,28,.10);border:1px solid #EAE8E2}
+  .paddle .knob{position:absolute;left:50%;top:35%;transform:translate(-50%,-50%);width:15px;height:15px;border-radius:50%;
+    background:#fff;border:3px solid var(--orange);box-sizing:content-box}
+  .wheel .center{position:relative;z-index:3;width:70px;height:70px;border-radius:50%;background:#F7F6F2;border:1px solid #E8E6E0;
+    box-shadow:0 6px 14px rgba(40,35,28,.08);display:grid;place-items:center}
+  .dots{display:grid;grid-template-columns:repeat(3,5px);gap:3px}
+  .dots i{width:5px;height:5px;border-radius:50%;background:#B9B6AE}
+  .chev{position:absolute;color:#8C8B86;font-size:15px;line-height:1}
+  .chev.up{top:80px;left:50%;transform:translateX(-50%)}
+  .chev.down{bottom:80px;left:50%;transform:translateX(-50%)}
+  .chev.left{left:82px;top:50%;transform:translateY(-50%)}
+  .chev.right{right:82px;top:50%;transform:translateY(-50%)}
+  .sidebtns{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:13px}
+  .sidebtn{width:52px;height:52px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:#2A2926;
+    box-shadow:0 6px 14px rgba(40,35,28,.06)}
+  .sidebtn span{font-size:7px;color:#8C8B86;margin-top:1px}
+  .bottomrow{display:flex;align-items:center;gap:10px;margin-top:2px}
+  .stop{width:66px;height:66px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;
+    font-size:11px;font-weight:800;letter-spacing:.04em;box-shadow:0 12px 20px rgba(232,68,46,.28);flex:none}
+  .hint{font-size:8px;color:#A3A19B;line-height:1.6}
+  .hint b{display:block;color:#6E6D68;font-size:9px;margin-bottom:2px}
+  .bottomrow .right{margin-left:auto;text-align:right;font-size:8px;color:#A3A19B;line-height:1.7}
+  .bottomrow .right b{color:#2E2D2A;font-size:9px}
+
+  /* ---------- model ---------- */
+  .model{left:1130px;top:330px;width:400px;height:930px}
+  .min{padding:0 22px}
+  .mhead{display:flex;align-items:center;margin-top:4px}
+  .mhead .t{font-size:25px;font-weight:800;letter-spacing:-.02em}
+  .mhead .icons{margin-left:auto;display:flex;gap:8px}
+  .viewport{position:relative;height:238px;border-radius:24px;overflow:hidden;margin-top:10px;
+    background:linear-gradient(180deg,#F6F5F1,#EDECE6);border:1px solid #E7E5DF}
+  .viewport:after{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;background:
+      repeating-linear-gradient(90deg,rgba(120,115,105,.10) 0 1px,transparent 1px 30px),
+      repeating-linear-gradient(0deg,rgba(120,115,105,.08) 0 1px,transparent 1px 18px);
+    transform:perspective(200px) rotateX(56deg);transform-origin:bottom;opacity:.7}
+  .vpchip{position:absolute;left:10px;top:10px;z-index:2;font-size:8px;font-weight:700;color:#6E6D68;
+    background:rgba(255,255,255,.84);border-radius:7px;padding:5px 8px;border:1px solid #E7E5DF}
+  .vpchip.right{left:auto;right:10px;color:#1C7B4B}
+  .mstats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
+  .mstat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:9px 10px}
+  .mstat .k{font-size:7px;color:#A3A19B;letter-spacing:.07em}
+  .mstat .v{font-size:15px;font-weight:800;margin-top:3px;letter-spacing:-.02em}
+  .mstat .v.g{color:var(--green)}
+  .jhead{display:flex;align-items:center;margin-top:14px;font-size:11px;color:#8C8B86}
+  .jhead b{font-size:12px;color:#141414;margin-right:6px}
+  .jhead span{margin-left:auto;font-size:8px;color:#1C7B4B;background:#E7F5EC;border-radius:999px;padding:4px 7px;font-weight:700}
+  .jrow{margin-top:9px}
+  .jrow .top{display:flex;align-items:center;font-size:9px;color:#8C8B86}
+  .jrow .top b{color:#2E2D2A;font-size:10px;font-weight:700}
+  .jrow .top .v{margin-left:auto;font-variant-numeric:tabular-nums;color:#2E2D2A;font-weight:700}
+  .jrow .bar{height:6px;border-radius:6px;background:#ECEBE5;margin-top:5px;position:relative;overflow:hidden}
+  .jrow .bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#FF8A4C,var(--orange))}
+  .jrow.warn .bar i{background:linear-gradient(90deg,#FFB24C,#FF5A1F)}
+  .jrow.warn .top b{color:var(--orange)}
+  .jrow .bar .lim{position:absolute;top:0;bottom:0;width:1.5px;background:#141414;opacity:.25}
+  .telemetry{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 13px}
+  .th{display:flex;align-items:center;font-size:10px;color:#8C8B86}
+  .th b{font-size:11px;color:#141414;margin-right:6px}
+  .th .live{margin-left:auto;color:#1C7B4B;font-size:8px;font-weight:700}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:9px}
+  .ti .k{font-size:8px;color:#A3A19B}
+  .ti .v{font-size:12px;font-weight:800;margin-top:2px}
+  .ti .v.g{color:#1C7B4B}
+  .pkg{display:flex;align-items:center;gap:9px;margin-top:10px;background:#fff;border:1px solid var(--line);
+    border-radius:15px;padding:10px 11px}
+  .pkg .pi{width:32px;height:32px;border-radius:10px;background:#FFF0E8;color:var(--orange);display:grid;place-items:center;flex:none}
+  .pkg .pn{font-size:10px;font-weight:700;color:#2E2D2A}
+  .pkg .ps{font-size:8px;color:#A3A19B;margin-top:3px}
+  .pkg .ok{margin-left:auto;font-size:8px;color:#1C7B4B;font-weight:700;background:#E7F5EC;border-radius:999px;padding:4px 7px}
+
+  /* ---------- notes ---------- */
+  .notes{position:absolute;left:1660px;top:300px;width:760px;z-index:6}
+  .notes .nk{font-size:12px;letter-spacing:.2em;color:var(--orange);font-weight:800;text-transform:uppercase}
+  .notes h2{font-size:54px;line-height:1.14;letter-spacing:-.035em;font-weight:800;margin-top:18px}
+  .notes h2 em{font-style:normal;color:var(--orange)}
+  .notes p{margin-top:16px;font-size:17px;line-height:1.75;color:#77766F;max-width:620px}
+  .notes ol{list-style:none;margin-top:34px;display:flex;flex-direction:column;gap:20px;max-width:660px}
+  .notes li{display:flex;gap:16px;align-items:flex-start}
+  .notes .num{font-size:11px;font-weight:800;color:var(--orange);letter-spacing:.06em;padding-top:4px;width:26px;flex:none}
+  .notes .nt{font-size:17px;font-weight:800;letter-spacing:-.01em}
+  .notes .ns{font-size:13px;line-height:1.7;color:#8C8B86;margin-top:4px}
+  .quote{margin-top:34px;padding:18px 22px;border-left:3px solid var(--orange);font-size:15px;line-height:1.7;color:#5F5E59;background:rgba(255,255,255,.55);border-radius:0 14px 14px 0}
+  .quote b{color:#141414}
+  .ref{margin-top:26px;font-size:10px;color:#A3A19B;letter-spacing:.02em;line-height:1.7}
+
+  .footer{position:absolute;left:150px;right:150px;bottom:44px;display:flex;align-items:center;z-index:8;
+    font-size:12px;color:#A3A19B;letter-spacing:.02em}
+  .footer b{color:#2E2D2A;font-weight:700}
+  .footer .r{margin-left:auto;text-align:right;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="grain"></div>
+  <div class="orb o1"></div><div class="orb o2"></div>
+  <svg class="trajectory" viewBox="0 0 2560 1440" preserveAspectRatio="none">
+    <path d="M60 540 C 360 300, 620 300, 900 470 S 1280 760, 1580 560 S 2050 260, 2490 380"/>
+    <path d="M90 980 C 330 1120, 520 1180, 760 1080" style="opacity:.3"/>
+  </svg>
+
+  <header>
+    <div class="kicker"><span class="dot"></span><span class="line"></span>UNI-ROBOCONTROLLER · VISUAL DIRECTION 02</div>
+    <h1>Android v1 视觉稿 <span>Light / Camera-first</span></h1>
+    <div class="lead">参考妙动 <b>Mondo · Beni App</b> 的消费级相机语言：画面优先、界面轻、操控像玩游戏。</div>
+  </header>
+
+  <!-- ================= CONNECT ================= -->
+  <div class="phone connect">
+    <div class="notch"></div>
+    <div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+      <div class="cin">
+        <div class="chead">
+          <div class="t">连接</div>
+          <div class="icons">
+            <div class="icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><path d="M8 12h8"/></svg></div>
+            <div class="icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1 1.56V20h-3v-.08a1.7 1.7 0 00-1-1.56 1.7 1.7 0 00-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 007 15a1.7 1.7 0 00-1.56-1H5v-3h.08A1.7 1.7 0 006.64 10a1.7 1.7 0 00-.34-1.88l-.06-.06 2.12-2.12.06.06A1.7 1.7 0 0010 6.34 1.7 1.7 0 0011 4.78V4h3v.08a1.7 1.7 0 001 1.56 1.7 1.7 0 001.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0019 10c.24.6.82 1 1.48 1H20v3h-.08c-.66 0-1.24.4-1.52 1z"/></svg></div>
+          </div>
+        </div>
+
+        <div class="hero">
+          <div class="halo"></div><div class="dash"></div>
+          <!-- friendly white quadruped -->
+          <svg width="286" height="200" viewBox="0 0 320 224" fill="none">
+            <defs>
+              <linearGradient id="cbody" x1="70" y1="80" x2="270" y2="170" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9E7E1"/>
+              </linearGradient>
+              <linearGradient id="chead" x1="220" y1="55" x2="300" y2="130" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E8E6E0"/>
+              </linearGradient>
+              <linearGradient id="cleg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F4F2ED"/><stop offset="1" stop-color="#D9D6CF"/></linearGradient>
+              <filter id="cshadow"><feGaussianBlur stdDeviation="8"/></filter>
+            </defs>
+            <ellipse cx="160" cy="204" rx="92" ry="10" fill="#BDB8AE" opacity=".45" filter="url(#cshadow)"/>
+            <path d="M92 92h126c18 0 32 13 32 30v18c0 17-14 30-32 30H92c-18 0-32-13-32-30v-18c0-17 14-30 32-30z" fill="url(#cbody)" stroke="#D8D5CE"/>
+            <rect x="210" y="72" width="76" height="70" rx="27" fill="url(#chead)" stroke="#D8D5CE"/>
+            <path d="M232 69l12-23 13 10 16-7-4 24" fill="#FF5A1F"/>
+            <path d="M236 94l-4 20M274 94l4 20" stroke="#D8D5CE" stroke-width="1.4"/>
+            <circle cx="238" cy="106" r="14" fill="#141414"/><circle cx="238" cy="106" r="6" fill="#3A3A38"/><circle cx="234" cy="102" r="2.5" fill="#fff"/>
+            <circle cx="274" cy="106" r="14" fill="#141414"/><circle cx="274" cy="106" r="6" fill="#3A3A38"/><circle cx="270" cy="102" r="2.5" fill="#fff"/>
+            <rect x="248" y="124" width="18" height="5" rx="2.5" fill="#FF5A1F"/>
+            <path d="M92 160l-14 34" stroke="url(#cleg)" stroke-width="15" stroke-linecap="round"/>
+            <path d="M122 160l-4 34" stroke="url(#cleg)" stroke-width="15" stroke-linecap="round"/>
+            <path d="M196 160l4 34" stroke="url(#cleg)" stroke-width="15" stroke-linecap="round"/>
+            <path d="M226 160l14 34" stroke="url(#cleg)" stroke-width="15" stroke-linecap="round"/>
+            <circle cx="78" cy="196" r="10" fill="#1E1E1C"/><circle cx="78" cy="196" r="4" fill="#55534E"/>
+            <circle cx="118" cy="196" r="10" fill="#1E1E1C"/><circle cx="118" cy="196" r="4" fill="#55534E"/>
+            <circle cx="200" cy="196" r="10" fill="#1E1E1C"/><circle cx="200" cy="196" r="4" fill="#55534E"/>
+            <circle cx="240" cy="196" r="10" fill="#1E1E1C"/><circle cx="240" cy="196" r="4" fill="#55534E"/>
+            <rect x="110" y="112" width="56" height="18" rx="9" fill="#F7F5F0" stroke="#E1DED7"/>
+            <circle cx="126" cy="121" r="3" fill="#FF5A1F"/><circle cx="140" cy="121" r="3" fill="#D9D6CF"/><circle cx="154" cy="121" r="3" fill="#D9D6CF"/>
+          </svg>
+        </div>
+
+        <div class="devname">L4W4-036</div>
+        <div class="devsub">四足机器人 · 固件 1.0.3 · 已配对</div>
+        <div class="ready"><span><i></i>已就绪 · 等待连接</span></div>
+
+        <div class="cta">连接并解锁 <span class="arr">→</span></div>
+        <div class="ghostrow">
+          <div class="ghost">⌗ 扫码配对</div>
+          <div class="ghost">⌁ 手动 IP</div>
+        </div>
+
+        <div class="sec"><b>附近设备</b><span>2 台</span></div>
+        <div class="devcard">
+          <div class="thumb">
+            <svg width="27" height="27" viewBox="0 0 32 32" fill="none" stroke="#2E2D2A" stroke-width="1.5">
+              <rect x="7" y="12" width="18" height="8" rx="3"/><circle cx="16" cy="7" r="2.4"/><path d="M10 20l-2 6M15 20l-.5 6M22 20l1 6M25 20l2 6"/>
+            </svg>
+          </div>
+          <div><div class="nm">Mock Quad <span class="pill gray">未配对</span></div><div class="mt">四足 · 开发测试机</div></div>
+          <div class="go"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 5l7 7-7 7"/></svg></div>
+        </div>
+        <div class="devcard" style="opacity:.72">
+          <div class="thumb" style="background:#F4F2EC">
+            <svg width="27" height="27" viewBox="0 0 32 32" fill="none" stroke="#6E6D68" stroke-width="1.5">
+              <rect x="8" y="11" width="16" height="10" rx="3"/><path d="M12 21v5M16 21v5M20 21v5"/>
+            </svg>
+          </div>
+          <div><div class="nm">B1 机械臂 <span class="pill gray">离线</span></div><div class="mt">六轴 · 实验室</div></div>
+          <div class="go" style="background:#E6E4DE"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6E6D68" stroke-width="2.2"><path d="M9 5l7 7-7 7"/></svg></div>
+        </div>
+
+        <div class="sec" style="margin-top:14px"><b>最近连接</b><span>仅本机</span></div>
+        <div class="recent"><span class="rd"></span>L4W4-036 <span class="rt">今天 14:02 · 18 min</span></div>
+        <div class="recent"><span class="rd" style="background:#FF5A1F"></span>Mock Quad <span class="rt">昨天 20:11 · 6 min</span></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <!-- ================= PILOT ================= -->
+  <div class="phone pilot">
+    <div class="notch" style="width:104px;height:26px"></div>
+    <div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+      <div class="pin">
+        <div class="phead">
+          <div class="back"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></div>
+          <div class="name">L4W4-036</div>
+          <div class="icons">
+            <div class="icbtn" style="width:34px;height:34px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 4-4 5 5"/></svg></div>
+            <div class="icbtn" style="width:34px;height:34px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1 1.56V20h-3v-.08a1.7 1.7 0 00-1-1.56 1.7 1.7 0 00-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 007 15a1.7 1.7 0 00-1.56-1H5v-3h.08A1.7 1.7 0 006.64 10a1.7 1.7 0 00-.34-1.88l-.06-.06 2.12-2.12.06.06A1.7 1.7 0 0010 6.34 1.7 1.7 0 0011 4.78V4h3v.08a1.7 1.7 0 001 1.56 1.7 1.7 0 001.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0019 10c.24.6.82 1 1.48 1H20v3h-.08c-.66 0-1.24.4-1.52 1z"/></svg></div>
+          </div>
+        </div>
+
+        <div class="video">
+          <div class="scene"></div>
+          <svg class="feedrobot" width="156" height="112" viewBox="0 0 180 128" fill="none">
+            <ellipse cx="90" cy="116" rx="66" ry="7" fill="#1F2417" opacity=".38"/>
+            <rect x="26" y="48" width="94" height="42" rx="20" fill="#FDFCF8" stroke="#D8D4CA"/>
+            <rect x="98" y="34" width="58" height="50" rx="22" fill="#FDFCF8" stroke="#D8D4CA"/>
+            <path d="M118 32l9-16 10 7 12-5-3 17" fill="#FF5A1F"/>
+            <circle cx="119" cy="58" r="9.5" fill="#151515"/><circle cx="119" cy="58" r="4" fill="#3B3B38"/><circle cx="116" cy="55" r="1.8" fill="#fff"/>
+            <circle cx="143" cy="58" r="9.5" fill="#151515"/><circle cx="143" cy="58" r="4" fill="#3B3B38"/><circle cx="140" cy="55" r="1.8" fill="#fff"/>
+            <rect x="125" y="72" width="13" height="4" rx="2" fill="#FF5A1F"/>
+            <path d="M44 88l-7 20M62 89l-2 19M104 89l2 19M122 88l7 20" stroke="#EDEAE3" stroke-width="10" stroke-linecap="round"/>
+            <circle cx="36" cy="110" r="6.5" fill="#1B1B19"/><circle cx="60" cy="110" r="6.5" fill="#1B1B19"/><circle cx="108" cy="110" r="6.5" fill="#1B1B19"/><circle cx="130" cy="110" r="6.5" fill="#1B1B19"/>
+            <rect x="52" y="62" width="34" height="11" rx="5.5" fill="#F7F5F0" stroke="#E2DED6"/>
+            <circle cx="62" cy="67.5" r="2" fill="#FF5A1F"/><circle cx="71" cy="67.5" r="2" fill="#D9D6CF"/><circle cx="80" cy="67.5" r="2" fill="#D9D6CF"/>
+          </svg>
+          <div class="top">
+            <div class="vicon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3"/><path d="M5 20c0-4 3-7 7-7s7 3 7 7"/></svg></div>
+            <div class="vicon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></div>
+            <div class="vicon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+            <div class="vbatt"><span class="bar"></span>86</div>
+            <div class="vstore">◷ 4h12m</div>
+            <div class="rec"></div>
+          </div>
+          <div class="trackbox"></div>
+          <div class="tracklabel">TRACKING · 1.4 m</div>
+          <div class="vbottom">
+            <div class="badge">AUTO</div><div class="badge">1080P</div>
+            <div class="right"><div class="badge line">◱</div></div>
+          </div>
+        </div>
+
+        <div class="tabs"><div class="tab on">驾驶</div><div class="tab">模型</div></div>
+
+        <div class="statusrow">
+          <div class="gauge"><div class="in"><div class="v">1.2</div><div class="u">m/s</div><div class="k">SPEED</div></div></div>
+          <div class="sbtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.8 8.6a5 5 0 00-8.8-3.2A5 5 0 003.2 8.6C1.8 12 4 16 12 21c8-5 10.2-9 8.8-12.4z"/></svg></div>
+          <div class="sbtn small"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8"/></svg></div>
+          <div class="armpill"><i></i>已解锁</div>
+        </div>
+
+        <div class="wheelwrap">
+          <div class="wheel">
+            <div class="chev up">▲</div><div class="chev down">▼</div><div class="chev left">◀</div><div class="chev right">▶</div>
+            <div class="paddle"><span class="knob"></span></div>
+            <div class="center"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          </div>
+          <div class="sidebtns">
+            <div class="sidebtn"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v12M7 9l5-5 5 5M5 20h14"/></svg></div>
+            <div class="sidebtn"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 15l4-7 4 5 4-9 4 11"/><path d="M4 20h16"/></svg></div>
+          </div>
+        </div>
+
+        <div class="bottomrow">
+          <div class="stop">STOP</div>
+          <div class="hint"><b>急停 / E-STOP</b>单击锁存 · 长按 1s 复位</div>
+          <div class="right"><b>看门狗 300 ms</b><br>死手已启用</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODEL ================= -->
+  <div class="phone model">
+    <div class="notch"></div>
+    <div class="screen">
+      <div class="statusbar"><span>9:41</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+      <div class="min">
+        <div class="mhead">
+          <div class="t">模型</div>
+          <div class="icons">
+            <div class="icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+            <div class="icbtn"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 00-1.88-.34 1.7 1.7 0 00-1 1.56V20h-3v-.08a1.7 1.7 0 00-1-1.56 1.7 1.7 0 00-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 007 15a1.7 1.7 0 00-1.56-1H5v-3h.08A1.7 1.7 0 006.64 10a1.7 1.7 0 00-.34-1.88l-.06-.06 2.12-2.12.06.06A1.7 1.7 0 0010 6.34 1.7 1.7 0 0011 4.78V4h3v.08a1.7 1.7 0 001 1.56 1.7 1.7 0 001.88-.34l.06-.06 2.12 2.12-.06.06A1.7 1.7 0 0019 10c.24.6.82 1 1.48 1H20v3h-.08c-.66 0-1.24.4-1.52 1z"/></svg></div>
+          </div>
+        </div>
+
+        <div class="viewport">
+          <div class="vpchip">URDF · model.glb</div><div class="vpchip right">● 30 Hz</div>
+          <svg width="330" height="210" viewBox="0 0 330 210" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-48%)">
+            <defs>
+              <linearGradient id="mbody2" x1="60" y1="70" x2="270" y2="150" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E3DC"/></linearGradient>
+              <linearGradient id="mleg2" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F4F2ED"/><stop offset="1" stop-color="#D5D1C8"/></linearGradient>
+              <filter id="mshadow2"><feGaussianBlur stdDeviation="7"/></filter>
+            </defs>
+            <ellipse cx="165" cy="195" rx="110" ry="9" fill="#A9A49A" opacity=".35" filter="url(#mshadow2)"/>
+            <path d="M78 82h134c17 0 30 13 30 29v18c0 16-13 29-30 29H78c-17 0-30-13-30-29v-18c0-16 13-29 30-29z" fill="url(#mbody2)" stroke="#D5D1C8"/>
+            <rect x="210" y="66" width="74" height="66" rx="26" fill="#FFFFFF" stroke="#D5D1C8"/>
+            <path d="M232 64l10-21 13 9 15-6-4 22" fill="#FF5A1F"/>
+            <circle cx="236" cy="98" r="13" fill="#161616"/><circle cx="236" cy="98" r="5.5" fill="#3B3B38"/><circle cx="232" cy="94" r="2.3" fill="#fff"/>
+            <circle cx="271" cy="98" r="13" fill="#161616"/><circle cx="271" cy="98" r="5.5" fill="#3B3B38"/><circle cx="267" cy="94" r="2.3" fill="#fff"/>
+            <path d="M80 145l-16 36" stroke="url(#mleg2)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M110 146l-4 35" stroke="url(#mleg2)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M206 146l4 35" stroke="url(#mleg2)" stroke-width="14" stroke-linecap="round"/>
+            <path d="M236 145l16 36" stroke="url(#mleg2)" stroke-width="14" stroke-linecap="round"/>
+            <circle cx="63" cy="185" r="9" fill="#20201E"/><circle cx="105" cy="185" r="9" fill="#20201E"/><circle cx="211" cy="185" r="9" fill="#20201E"/><circle cx="253" cy="185" r="9" fill="#20201E"/>
+            <g fill="#FF5A1F"><circle cx="80" cy="145" r="3"/><circle cx="110" cy="146" r="3"/><circle cx="206" cy="146" r="3"/><circle cx="236" cy="145" r="3"/></g>
+            <rect x="110" y="108" width="54" height="16" rx="8" fill="#F7F5F0" stroke="#E3E0D9"/>
+            <circle cx="126" cy="116" r="2.6" fill="#FF5A1F"/><circle cx="140" cy="116" r="2.6" fill="#D9D6CF"/><circle cx="154" cy="116" r="2.6" fill="#D9D6CF"/>
+            <text x="58" y="205" fill="#8C8B86" font-size="6.5">FR</text><text x="100" y="205" fill="#8C8B86" font-size="6.5">FL</text>
+            <text x="205" y="205" fill="#8C8B86" font-size="6.5">RR</text><text x="247" y="205" fill="#8C8B86" font-size="6.5">RL</text>
+          </svg>
+        </div>
+
+        <div class="mstats">
+          <div class="mstat"><div class="k">JOINTS</div><div class="v">16</div></div>
+          <div class="mstat"><div class="k">STATE AGE</div><div class="v g">24 ms</div></div>
+          <div class="mstat"><div class="k">ORDER</div><div class="v">✓</div></div>
+        </div>
+
+        <div class="jhead"><b>关节状态</b><span>HASH 一致</span></div>
+        <div class="jrow"><div class="top"><b>FL_hip</b><span style="margin-left:7px">前左髋</span><span class="v">+0.12 rad</span></div><div class="bar"><i style="width:46%"></i><span class="lim" style="left:72%"></span></div></div>
+        <div class="jrow"><div class="top"><b>FL_thigh</b><span style="margin-left:7px">前左大腿</span><span class="v">−0.38 rad</span></div><div class="bar"><i style="width:34%"></i><span class="lim" style="left:68%"></span></div></div>
+        <div class="jrow warn"><div class="top"><b>FR_calf</b><span style="margin-left:7px">前右小腿</span><span class="v">+1.42 rad</span></div><div class="bar"><i style="width:82%"></i><span class="lim" style="left:78%"></span></div></div>
+        <div class="jrow"><div class="top"><b>RL_hip</b><span style="margin-left:7px">后左髋</span><span class="v">−0.05 rad</span></div><div class="bar"><i style="width:48%"></i><span class="lim" style="left:71%"></span></div></div>
+
+        <div class="telemetry">
+          <div class="th"><b>遥测</b>20 Hz<span class="live">● 实时</span></div>
+          <div class="tgrid">
+            <div class="ti"><div class="k">FSM / 模式</div><div class="v g">ARMED · 驾驶</div></div>
+            <div class="ti"><div class="k">链路</div><div class="v">18 ms · 0.2%</div></div>
+            <div class="ti"><div class="k">电量</div><div class="v">86% · 24.8 V</div></div>
+            <div class="ti"><div class="k">策略</div><div class="v">default · 50 Hz</div></div>
+          </div>
+        </div>
+
+        <div class="pkg">
+          <div class="pi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+          <div><div class="pn">urdf_bundle · glb</div><div class="ps">SHA-256 校验通过 · 4.6 MB</div></div>
+          <div class="ok">已缓存 ✓</div>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
+  <!-- ================= NOTES ================= -->
+  <aside class="notes">
+    <div class="nk">DESIGN NOTES / 参考 Mondo · Beni App</div>
+    <h2>把复杂留给机器人，<br>把简单留给<em>手指</em>。</h2>
+    <p>妙动 Beni App 的核心不是“功能多”，而是<strong>相机优先、界面退后</strong>：实时画面铺满，控制像游戏手柄一样浮在边缘。</p>
+    <ol>
+      <li><span class="num">01</span><div><div class="nt">视频是主角</div><div class="ns">全屏图传 + 仅保留必要浮层；录制、跟踪、电量都在画面边缘完成。</div></div></li>
+      <li><span class="num">02</span><div><div class="nt">一指操控</div><div class="ns">大圆盘 + 速度环 + 红色 STOP；不堆摇杆，不要求双手精确操作。</div></div></li>
+      <li><span class="num">03</span><div><div class="nt">轻量、温暖、可信</div><div class="ns">暖白底、黑色大标题、橙色点缀；用消费级相机语言替代工业仪表盘。</div></div></li>
+      <li><span class="num">04</span><div><div class="nt">安全藏在底层</div><div class="ns">急停常驻、看门狗/锁存/死手不打扰主界面；危险动作才二次确认。</div></div></li>
+    </ol>
+    <div class="quote">“少一点面板，多一点画面。”<br><b>—— 这次改版的核心</b></div>
+    <div class="ref">视觉参考：Mondo Robotics / Beni App（2026）· 只借鉴交互与视觉语言，不复制品牌资产。</div>
+  </aside>
+
+  <div class="footer">
+    <div><b>Uni-RoboController</b> · Android v1 视觉稿 02 · 发现 / 驾驶 / 模型</div>
+    <div class="r">Light theme · Camera-first · 2026</div>
+  </div>
+</div>
+</body>
+</html>
