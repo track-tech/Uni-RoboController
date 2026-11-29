@@ -1,11 +1,13 @@
 // Copyright (c) 2026-2027 zbc
-// C++ mock 服务端：协议/安全语义与 Python 参考实现一致，供 App/CTS 开发。
+// C++ 服务端核心：发现/认证/会话/控制/遥测/模型/视频/看门狗/急停/注入。
+// 协议与安全状态机由本类单点负责；机器人侧通过 IRobotAdapter 接入。
 #pragma once
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,10 +16,11 @@
 #include "urc/frame.h"
 #include "urc/messages.h"
 #include "urc/net.h"
+#include "urc/robot_adapter.h"
 
 namespace urc {
 
-struct MockConfig {
+struct ServerConfig {
     std::string bind = "0.0.0.0";
     uint16_t ctrl_port = 47800;
     uint16_t discovery_port = 47810;
@@ -35,49 +38,30 @@ struct MockConfig {
     int watchdog_ms = 300;
     int ctrl_ttl_ms = 200;
     int session_timeout_ms = 5000;
+    bool test_hooks = false;
+    bool strict_media = true;
+    std::string policy_name = "mock";
+    std::string adapter = "sim";
 };
 
-struct Channel {
-    std::string id;
-    float lo = 0;
-    float hi = 0;
-    float scale = 0;
-};
-
-struct Capability {
-    std::string robot_id;
-    std::string name;
-    std::string form;
-    std::string canonical_json;
-    uint32_t caps_hash = 0;
-    uint32_t joint_hash = 0;
-    std::vector<std::string> joint_order;
-    std::vector<Channel> channels;
-    std::vector<uint8_t> mode_ids;
-    int video_w = 160;
-    int video_h = 120;
-    int video_fps = 10;
-};
-
-struct MockStats {
+struct ServerStats {
     uint64_t rx_frames = 0, tx_frames = 0, rx_drop = 0, gate_drop = 0, auth_fail = 0;
     uint64_t lockout = 0, replay_drop = 0, aead_fail = 0, ttl_dropped = 0;
     uint64_t invalid_ctrl = 0, watchdog = 0, estop = 0, sessions_expired = 0;
-    uint64_t dropped_tx = 0, corrupt_tx = 0;
+    uint64_t dropped_tx = 0, corrupt_tx = 0, adapter_stall = 0, safe_timeout = 0;
 };
 
-class MockServer {
+class UrcServer {
 public:
-    explicit MockServer(MockConfig config);
-    ~MockServer();
-    MockServer(const MockServer&) = delete;
-    MockServer& operator=(const MockServer&) = delete;
+    UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter);
+    ~UrcServer();
+    UrcServer(const UrcServer&) = delete;
+    UrcServer& operator=(const UrcServer&) = delete;
 
     int run();
 
 private:
     // ---------- setup ----------
-    bool load_capability(std::string& error);
     bool load_secret();
 
     // ---------- send ----------
@@ -107,14 +91,16 @@ private:
     // ---------- state ----------
     void reset_session(bool keep_estop);
     bool is_controller(const net::Address& from) const;
+    uint16_t fault_flags() const;
     void tick();
 
     // ---------- stats ----------
     void write_stats();
     bool drop_or_corrupt(std::vector<uint8_t>& raw);
 
-    MockConfig config_;
-    Capability cap_;
+    ServerConfig config_;
+    std::unique_ptr<AdapterRuntime> runtime_;
+    const Capability* cap_ = nullptr;
     net::UdpSocket ctrl_;
     net::UdpSocket discovery_;
     std::array<uint8_t, kSecretLen> secret_{};
@@ -144,9 +130,10 @@ private:
     std::map<uint64_t, std::vector<uint64_t>> hello_times_;
     std::vector<uint64_t> announce_times_;
 
-    std::vector<float> axes_;
-    std::array<uint16_t, 2> buttons_{};
     bool watchdog_fired_ = false;
+    bool adapter_stalled_ = false;
+    bool safe_pending_ = false;
+    uint64_t safe_started_ms_ = 0;
     uint32_t telem_seq_ = 0;
     uint32_t model_seq_ = 0;
     uint32_t video_frame_id_ = 0;
@@ -155,13 +142,13 @@ private:
     uint64_t next_video_ms_ = 0;
     uint64_t next_stats_ms_ = 0;
     int hold_next_ms_ = 0;
-    MockStats stats_;
+    ServerStats stats_;
     uint32_t rng_state_ = 0;
     std::atomic<bool>* stop_ = nullptr;
 
 public:
     void set_stop_flag(std::atomic<bool>* flag) { stop_ = flag; }
-    const Capability& capability() const { return cap_; }
+    const Capability& capability() const { return *cap_; }
     uint32_t next_random();
 };
 

@@ -5,7 +5,7 @@
 #include <iostream>
 #include <string>
 
-#include "urc/mock_server.h"
+#include "urc/server_core.h"
 
 namespace {
 
@@ -38,7 +38,7 @@ void usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    urc::MockConfig config;
+    urc::ServerConfig config;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         auto next = [&](const char* name) -> std::string {
@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
             else if (arg == "--watchdog-ms") config.watchdog_ms = std::stoi(next("--watchdog-ms"));
             else if (arg == "--ctrl-ttl-ms") config.ctrl_ttl_ms = std::stoi(next("--ctrl-ttl-ms"));
             else if (arg == "--session-timeout-ms") config.session_timeout_ms = std::stoi(next("--session-timeout-ms"));
+            else if (arg == "--test-hooks") config.test_hooks = true;
             else if (arg == "--verbose") config.verbose = true;
             else if (arg == "--help" || arg == "-h") {
                 usage();
@@ -79,10 +80,11 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+    config.strict_media = false;
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
     try {
-        urc::MockServer server(config);
+        urc::UrcServer server(config, urc::make_sim_adapter());
         server.set_stop_flag(&g_stop);
         return server.run();
     } catch (const std::exception& exc) {
@@ -90,3 +92,4 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+

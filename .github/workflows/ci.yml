@@ -67,17 +67,19 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
       - name: Build mock
         run: |
-          cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_WERROR=ON
+          cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_WERROR=ON \
+            -DURC_ENABLE_TEST_HOOKS=ON
           cmake --build agent/build -j
           ctest --test-dir agent/build --output-on-failure
       - name: CTS dynamic (C++ mock)
         env:
-          URC_CTS_MOCK_BIN: ${{ github.workspace }}/agent/build/mock_robot
+          URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build/mock_robot
+          URC_CTS_TARGET_KIND: mock
           URC_CTS_REQUIRE_EXTERNAL: "1"
           URC_CTS_REPORT: conformance/cts-mock-report.json
         run: python -m pytest conformance -m dynamic -q --tb=short
       - name: Check report
-        run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-mock-report.json
+        run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-mock-report.json --expect-target mock
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -85,6 +87,55 @@ jobs:
           path: |
             conformance/cts-mock-report.json
             conformance/*.log
+
+  reference-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest jsonschema zstandard cryptography
+      - run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
+      - name: Build reference agent
+        run: |
+          cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Debug -DURC_BUILD_APPS=ON -DURC_WERROR=ON \
+            -DURC_ENABLE_TEST_HOOKS=ON
+          cmake --build agent/build -j
+          ctest --test-dir agent/build --output-on-failure
+      - name: Prepare secret/artifacts
+        run: |
+          mkdir -p artifacts
+          (cd reference && python -c "import os; open('urc.secret','wb').write(os.urandom(32))" && chmod 600 urc.secret)
+      - name: Check config / help / SIGTERM
+        run: |
+          ./agent/build/urc-reference-agent --help
+          ./agent/build/urc-reference-agent --config reference/agent.json --check-config
+          bash tools/check_sigterm.sh agent/build/urc-reference-agent reference/agent.json artifacts/reference-stats.json
+      - name: CTS dynamic (reference-agent)
+        env:
+          URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build/urc-reference-agent
+          URC_CTS_TARGET_KIND: reference-agent
+          URC_CTS_REQUIRE_EXTERNAL: "1"
+          URC_CTS_REPORT: conformance/cts-agent-report.json
+        run: python -m pytest conformance -m dynamic -q --tb=short
+      - name: Check report
+        run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-agent-report.json --expect-target reference-agent
+      - name: 5 min soak
+        run: |
+          python tools/soak.py --bin agent/build/urc-reference-agent --config reference/agent.json \
+            --no-inject --duration 300 --rate 100 --stats-file artifacts/agent-soak-stats.json \
+            --report artifacts/soak-agent.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reference-agent-evidence
+          path: |
+            conformance/cts-agent-report.json
+            artifacts/soak-agent.json
+            artifacts/agent-soak-stats.json
+            reference/urc.secret
 
   mock-asan:
     runs-on: ubuntu-latest
@@ -99,19 +150,21 @@ jobs:
       - name: Build ASAN/UBSAN
         run: |
           cmake -S agent -B agent/build-asan -DCMAKE_BUILD_TYPE=Debug -DURC_BUILD_APPS=ON \
+            -DURC_ENABLE_TEST_HOOKS=ON \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           cmake --build agent/build-asan -j
           ctest --test-dir agent/build-asan --output-on-failure
       - name: CTS with ASAN mock
         env:
-          URC_CTS_MOCK_BIN: ${{ github.workspace }}/agent/build-asan/mock_robot
+          URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build-asan/mock_robot
+          URC_CTS_TARGET_KIND: mock
           URC_CTS_REQUIRE_EXTERNAL: "1"
           URC_CTS_REPORT: conformance/cts-asan-report.json
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: python -m pytest conformance -m dynamic -q --tb=short
       - name: Check report
-        run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-asan-report.json
+        run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-asan-report.json --expect-target mock
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -129,7 +182,7 @@ jobs:
           python-version: "3.12"
       - run: pip install jsonschema zstandard cryptography
       - run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
-      - run: cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON
+      - run: cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_ENABLE_TEST_HOOKS=ON
       - run: cmake --build agent/build -j
       - name: 30 min soak
         env:
@@ -149,9 +202,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
-      - run: cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON
+      - run: cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_ENABLE_TEST_HOOKS=ON
       - run: cmake --build agent/build -j
       - run: ctest --test-dir agent/build --output-on-failure
+      - run: ./agent/build/mock_robot --help >/dev/null
+      - run: ./agent/build/urc-reference-agent --help >/dev/null
 
   agent-aarch64:
     runs-on: ubuntu-latest
@@ -169,6 +224,7 @@ jobs:
                      cmake --build agent/build-arm64 -j2 && \
                      ctest --test-dir agent/build-arm64 --output-on-failure && \
                      ./agent/build-arm64/mock_robot --help >/dev/null && \
+                     ./agent/build-arm64/urc-reference-agent --help >/dev/null && \
                      python3 tools/gen_arch_report.py --bin agent/build-arm64/urc_vectors \
                        --vectors protocol/vectors --out artifacts/arch-report.json"
       - name: Check arch report

@@ -31,8 +31,10 @@ def load(path: str) -> dict:
     return data
 
 
-def check(data: dict, expected: list[str], name: str) -> list[str]:
+def check(data: dict, expected: list[str], name: str, expect_target: str | None = None) -> list[str]:
     errors = []
+    if expect_target and data.get("target") != expect_target:
+        errors.append(f"{name}: target={data.get('target')} expected {expect_target}")
     cases = data.get("cases") or []
     ids = [c.get("id") for c in cases]
     missing = sorted(set(expected) - set(ids))
@@ -44,6 +46,8 @@ def check(data: dict, expected: list[str], name: str) -> list[str]:
         status = case.get("status")
         if status != "passed":
             errors.append(f"{name}: {case.get('id')} status={status}")
+        if not case.get("duration_ms", 0):
+            errors.append(f"{name}: {case.get('id')} duration_ms=0")
     summary = data.get("summary") or {}
     for key in ("skipped", "xfail"):
         if summary.get(key, 0) != 0:
@@ -58,12 +62,14 @@ def main() -> int:
     parser.add_argument("--suite", choices=["dynamic", "arch", "all"], default="all")
     parser.add_argument("--dynamic", default="conformance/cts-report.json")
     parser.add_argument("--arch", default="artifacts/arch-report.json")
+    parser.add_argument("--expect-target", default=None,
+                        help="reported target must equal this (mock/reference-agent/ref-server)")
     args = parser.parse_args()
     errors: list[str] = []
     if args.suite in ("dynamic", "all"):
-        errors += check(load(args.dynamic), P0_DYNAMIC, "dynamic")
+        errors += check(load(args.dynamic), P0_DYNAMIC, "dynamic", args.expect_target)
     if args.suite in ("arch", "all"):
-        errors += check(load(args.arch), P0_ARCH, "arch")
+        errors += check(load(args.arch), P0_ARCH, "arch", args.expect_target)
     if errors:
         print("CTS REPORT CHECK FAILED")
         for err in errors:

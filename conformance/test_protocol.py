@@ -431,7 +431,7 @@ def test_telemetry_fields(server):
     t = _telem(client)
     assert 0 <= t.fsm_state <= 3
     assert t.remote_age_ms >= 0
-    assert t.policy_name == "mock"
+    assert t.policy_name in ("mock", "reference", "sim")
     client.close()
 
 

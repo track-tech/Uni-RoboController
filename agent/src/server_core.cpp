@@ -1,6 +1,6 @@
 // Copyright (c) 2026-2027 zbc
 // C++ mock 服务端实现：发现/认证/会话/控制/遥测/模型/视频/看门狗/急停/注入。
-#include "urc/mock_server.h"
+#include "urc/server_core.h"
 
 #include <openssl/evp.h>
 
@@ -28,21 +28,14 @@ constexpr uint16_t kEvtWatchdog = 0x0002;
 constexpr uint16_t kEvtArmed = 0x0003;
 constexpr uint16_t kEvtSessionExpired = 0x0004;
 constexpr uint16_t kEvtEstopReleased = 0x0005;
+constexpr uint16_t kEvtSafeTimeout = 0x0006;
 constexpr uint16_t kErrAuth = 0x0101;
 constexpr uint16_t kErrRole = 0x0103;
 constexpr uint16_t kErrRange = 0x0301;
 constexpr uint16_t kErrEstop = 0x0302;
 constexpr uint16_t kErrLocked = 0x0602;
 
-std::array<uint8_t, 32> sha256(std::span<const uint8_t> data) {
-    std::array<uint8_t, 32> out{};
-    unsigned int len = 0;
-    EVP_Digest(data.data(), data.size(), out.data(), &len, EVP_sha256(), nullptr);
-    return out;
-}
-
-std::vector<uint8_t> random_bytes(size_t n, std::mt19937& rng) {
-    std::vector<uint8_t> out(n);
+std::vector<uint8_t> random_bytes(size_t n, std::mt19937& rng) {    std::vector<uint8_t> out(n);
     for (auto& b : out) b = static_cast<uint8_t>(rng() & 0xFF);
     return out;
 }
@@ -60,101 +53,42 @@ uint64_t monotonic_ms() { return net::now_ms(); }
 
 }  // namespace
 
-MockServer::MockServer(MockConfig config) : config_(std::move(config)) {
+UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter)
+    : config_(std::move(config)), runtime_(std::make_unique<AdapterRuntime>(std::move(adapter))) {
     std::string error;
-    if (!load_capability(error)) throw std::runtime_error(error);
+    AdapterConfig adapter_cfg;
+    adapter_cfg.capability = config_.capability;
+    adapter_cfg.camera = !config_.no_camera;
+    adapter_cfg.stale_state = config_.stale_state;
+    adapter_cfg.strict_media = config_.strict_media;
+    adapter_cfg.policy_name = config_.policy_name;
+    adapter_cfg.seed = config_.seed;
+    if (!runtime_->start(adapter_cfg, error)) throw std::runtime_error("adapter init failed: " + error);
+    cap_ = &runtime_->capability();
     if (!load_secret()) throw std::runtime_error("secret init failed");
     if (!ctrl_.open(config_.bind, config_.ctrl_port)) throw std::runtime_error("bind ctrl failed");
     if (!discovery_.open(config_.bind, config_.discovery_port)) throw std::runtime_error("bind discovery failed");
-    axes_.assign(cap_.channels.size(), 0.0f);
     hold_next_ms_ = config_.hold_next_ms;
     std::mt19937 seed_rng(config_.seed ? config_.seed : 0xC0FFEEu);
     rng_state_ = seed_rng();
     if (rng_state_ == 0) rng_state_ = 1;
 }
 
-MockServer::~MockServer() {
+UrcServer::~UrcServer() {
     write_stats();
+    if (runtime_) runtime_->stop();
     ctrl_.close();
     discovery_.close();
 }
 
-uint32_t MockServer::next_random() {
+uint32_t UrcServer::next_random() {
     rng_state_ ^= rng_state_ << 13;
     rng_state_ ^= rng_state_ >> 17;
     rng_state_ ^= rng_state_ << 5;
     return rng_state_;
 }
 
-bool MockServer::load_capability(std::string& error) {
-    std::ifstream in(config_.capability);
-    if (!in) {
-        error = "cannot open capability: " + config_.capability;
-        return false;
-    }
-    nlohmann::json j;
-    try {
-        in >> j;
-    } catch (const std::exception& exc) {
-        error = std::string("bad capability json: ") + exc.what();
-        return false;
-    }
-    cap_.robot_id = j.value("robot_id", "mock-quadruped");
-    cap_.name = j.value("name", "Mock Robot");
-    cap_.form = j.value("form", "quadruped");
-    cap_.canonical_json = j.dump();
-    auto digest = sha256(std::span<const uint8_t>(
-        reinterpret_cast<const uint8_t*>(cap_.canonical_json.data()), cap_.canonical_json.size()));
-    cap_.caps_hash = static_cast<uint32_t>(digest[0]) | static_cast<uint32_t>(digest[1]) << 8 |
-                     static_cast<uint32_t>(digest[2]) << 16 | static_cast<uint32_t>(digest[3]) << 24;
-    cap_.joint_order.clear();
-    if (j.contains("model") && j["model"].contains("joint_order")) {
-        for (const auto& name : j["model"]["joint_order"]) cap_.joint_order.push_back(name.get<std::string>());
-    }
-    std::string joined;
-    for (size_t i = 0; i < cap_.joint_order.size(); ++i) {
-        if (i) joined.push_back('\n');
-        joined += cap_.joint_order[i];
-    }
-    cap_.joint_hash = crc32c(std::span<const uint8_t>(
-        reinterpret_cast<const uint8_t*>(joined.data()), joined.size()));
-    cap_.channels.clear();
-    cap_.mode_ids.clear();
-    for (const auto& mode : j["control"]["modes"]) {
-        cap_.mode_ids.push_back(static_cast<uint8_t>(mode["id"].get<int>()));
-    }
-    const auto& mode = j["control"]["modes"][0];
-    for (const auto& ch : mode["channels"]) {
-        Channel c;
-        c.id = ch.value("id", "");
-        c.lo = ch["range"][0].get<float>();
-        c.hi = ch["range"][1].get<float>();
-        c.scale = ch.contains("scale") ? ch["scale"].get<float>() : std::max(std::abs(c.lo), std::abs(c.hi));
-        cap_.channels.push_back(c);
-    }
-    // S1 mock 只发 RGB888 测试图；capability 必须如实声明，否则拒绝启动（避免 CAPS↔实发不一致）
-    bool rgb_ok = false;
-    if (j.contains("streams") && !j["streams"].empty()) {
-        const auto& stream = j["streams"][0];
-        for (const auto& codec : stream["codecs"]) {
-            if (codec.get<std::string>() == "rgb888") rgb_ok = true;
-        }
-        if (rgb_ok && stream.contains("res") && stream["res"].size() >= 2) {
-            cap_.video_w = stream["res"][0].get<int>();
-            cap_.video_h = stream["res"][1].get<int>();
-        }
-        if (rgb_ok && stream.contains("fps") && !stream["fps"].empty()) {
-            cap_.video_fps = stream["fps"][0].get<int>();
-        }
-    }
-    if (!rgb_ok) {
-        error = "S1 mock only supports a capability with a rgb888 stream";
-        return false;
-    }
-    return true;
-}
-
-bool MockServer::load_secret() {
+bool UrcServer::load_secret() {
     std::mt19937 rng(static_cast<uint32_t>(std::random_device{}()));
     auto bytes = random_bytes(32, rng);
     std::memcpy(secret_.data(), bytes.data(), secret_.size());
@@ -180,7 +114,7 @@ bool MockServer::load_secret() {
 
 // ---------- send ----------
 
-bool MockServer::drop_or_corrupt(std::vector<uint8_t>& raw) {
+bool UrcServer::drop_or_corrupt(std::vector<uint8_t>& raw) {
     if (config_.drop > 0 && (next_random() % 10000) < config_.drop * 100) {
         ++stats_.dropped_tx;
         return false;
@@ -203,7 +137,7 @@ bool MockServer::drop_or_corrupt(std::vector<uint8_t>& raw) {
     return true;
 }
 
-void MockServer::send(uint8_t type, std::span<const uint8_t> payload, uint8_t flags, uint8_t stream,
+void UrcServer::send(uint8_t type, std::span<const uint8_t> payload, uint8_t flags, uint8_t stream,
                       std::optional<net::Address> to, bool encrypt) {
     net::Address target = to.value_or(peer_);
     if (!to.has_value() && !has_peer_) return;
@@ -220,7 +154,7 @@ void MockServer::send(uint8_t type, std::span<const uint8_t> payload, uint8_t fl
     if (ctrl_.send(target, raw)) ++stats_.tx_frames;
 }
 
-void MockServer::send_error(uint16_t code, const std::string& message,
+void UrcServer::send_error(uint16_t code, const std::string& message,
                             std::optional<net::Address> to, bool rate_limit) {
     net::Address target = to.value_or(peer_);
     if (!to.has_value() && !has_peer_) return;
@@ -239,66 +173,59 @@ void MockServer::send_error(uint16_t code, const std::string& message,
     send(kError, payload, 0, kStreamCtrl, target, encrypt);
 }
 
-void MockServer::send_event(uint16_t code, uint8_t level, const std::string& message) {
+void UrcServer::send_event(uint16_t code, uint8_t level, const std::string& message) {
     if (!authenticated_) return;
     Event ev{code, level, message};
     send(kEvent, pack_event(ev));
 }
 
-void MockServer::send_caps() {
+void UrcServer::send_caps() {
     auto payload = pack_caps_raw(std::span<const uint8_t>(
-        reinterpret_cast<const uint8_t*>(cap_.canonical_json.data()), cap_.canonical_json.size()));
+        reinterpret_cast<const uint8_t*>(cap_->canonical_json.data()), cap_->canonical_json.size()));
     auto parts = fragment_payload(payload, 1190, 0x1000);
     for (size_t i = 0; i < parts.size(); ++i) {
         send(kCaps, parts[i], i + 1 == parts.size() ? kFlagLastFrag : 0, kStreamConfig);
     }
 }
 
-void MockServer::send_telem() {
+void UrcServer::send_telem() {
+    auto view = runtime_->telemetry();
     Telemetry t;
     t.seq = ++telem_seq_;
     t.ts_us = net::now_us();
     t.fsm_state = estop_latched_ ? 2 : (armed_ ? 1 : 0);
-    t.fault_flags = (watchdog_fired_ ? 1u : 0u) | (estop_latched_ ? 2u : 0u);
-    t.battery_pct = 88;
-    t.x = axes_.size() > 0 ? axes_[0] : 0.0f;
-    t.y = axes_.size() > 1 ? axes_[1] : 0.0f;
-    t.yaw = axes_.size() > 2 ? axes_[2] : 0.0f;
-    t.policy_name = "mock";
+    t.fault_flags = fault_flags();
+    t.battery_pct = view.battery_pct;
+    t.x = view.x;
+    t.y = view.y;
+    t.yaw = view.yaw;
+    t.policy_name = view.policy_name;
     t.remote_age_ms = last_ctrl_ms_ ? static_cast<uint32_t>(monotonic_ms() - last_ctrl_ms_) : 9999;
     send(kTelem, pack_telem(t), 0, kStreamTelemetry);
 }
 
-void MockServer::send_model() {
-    if (cap_.joint_order.empty()) return;
+void UrcServer::send_model() {
+    if (cap_->joint_order.empty()) return;
+    auto view = runtime_->model_state();
+    if (view.joint_pos.size() != cap_->joint_order.size()) return;
     ModelState s;
     s.seq = ++model_seq_;
     s.ts_us = net::now_us();
-    s.joint_order_hash = cap_.joint_hash;
-    s.joint_count = static_cast<uint16_t>(cap_.joint_order.size());
-    s.flags = 0x04;
-    s.root_pos = {0.0f, 0.0f, 0.3f};
-    s.root_quat = {1.0f, 0.0f, 0.0f, 0.0f};
-    double t = static_cast<double>(net::now_us()) / 1e6;
-    s.joint_pos.resize(cap_.joint_order.size());
-    for (size_t i = 0; i < s.joint_pos.size(); ++i) {
-        s.joint_pos[i] = static_cast<float>(0.2 * std::sin(t * 2.0 + static_cast<double>(i)));
-    }
+    s.joint_order_hash = cap_->joint_hash;
+    s.joint_count = static_cast<uint16_t>(cap_->joint_order.size());
+    s.flags = view.flags;
+    s.root_pos = {view.root_pos[0], view.root_pos[1], view.root_pos[2]};
+    s.root_quat = {view.root_quat[0], view.root_quat[1], view.root_quat[2], view.root_quat[3]};
+    s.joint_pos = std::move(view.joint_pos);
     send(kModelState, pack_model_state(s), 0, kStreamTelemetry);
 }
 
-void MockServer::send_video() {
-    const int w = cap_.video_w;
-    const int h = cap_.video_h;
-    std::vector<uint8_t> data(static_cast<size_t>(w) * h * 3);
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            size_t o = (static_cast<size_t>(y) * w + x) * 3;
-            data[o] = static_cast<uint8_t>(x * 255 / w);
-            data[o + 1] = static_cast<uint8_t>(y * 255 / h);
-            data[o + 2] = 128;
-        }
-    }
+void UrcServer::send_video() {
+    auto frame = runtime_->next_video();
+    if (!frame.has_value() || frame->rgb888.empty()) return;
+    const size_t expected = static_cast<size_t>(frame->width) * frame->height * 3;
+    if (frame->rgb888.size() != expected) return;
+    auto& data = frame->rgb888;
     const size_t chunk = 1190 - 23;
     size_t count = (data.size() + chunk - 1) / chunk;
     ++video_frame_id_;
@@ -319,7 +246,7 @@ void MockServer::send_video() {
 
 // ---------- receive ----------
 
-void MockServer::handle_discovery(const net::Datagram& datagram) {
+void UrcServer::handle_discovery(const net::Datagram& datagram) {
     const auto& data = datagram.data;
     if (data.size() < 41) return;
     if (data[0] != 0x55 || data[1] != 0x52 || data[2] != 0x43 || data[3] != 0x31) return;
@@ -336,21 +263,21 @@ void MockServer::handle_discovery(const net::Datagram& datagram) {
     if (announce_times_.size() >= 20) return;  // ANNOUNCE ≤20/s（全局）
     announce_times_.push_back(now);
     Announce ann;
-    ann.robot_id = cap_.robot_id;
-    ann.robot_name = cap_.name;
-    ann.form = cap_.form;
+    ann.robot_id = cap_->robot_id;
+    ann.robot_name = cap_->name;
+    ann.form = cap_->form;
     ann.ctrl_port = config_.ctrl_port;
     ann.video_port = 0;
     ann.depth_port = 0;
     ann.map_port = 0;
     ann.web_port = config_.web_port;
-    ann.caps_hash = cap_.caps_hash;
+    ann.caps_hash = cap_->caps_hash;
     ann.pair_state = authenticated_ ? 1 : 0;
     auto raw = pack_announce(ann);
     discovery_.send(datagram.from, raw);
 }
 
-void MockServer::handle_datagram(const net::Datagram& datagram) {
+void UrcServer::handle_datagram(const net::Datagram& datagram) {
     ++stats_.rx_frames;
     const auto& data = datagram.data;
     if (data.size() < kHeaderSize || data[0] != 0x55 || data[1] != 0x52 || data[2] != 0x43 || data[3] != 0x31) {
@@ -397,7 +324,7 @@ void MockServer::handle_datagram(const net::Datagram& datagram) {
     }
 }
 
-void MockServer::handle_plain(const Frame& frame, const net::Address& from) {
+void UrcServer::handle_plain(const Frame& frame, const net::Address& from) {
     if (frame.type == kHello) {
         on_hello(frame, from);
     } else if (frame.type == kAuth) {
@@ -405,7 +332,7 @@ void MockServer::handle_plain(const Frame& frame, const net::Address& from) {
     }
 }
 
-void MockServer::on_hello(const Frame& frame, const net::Address& from) {
+void UrcServer::on_hello(const Frame& frame, const net::Address& from) {
     uint64_t now = monotonic_ms();
     auto& hellos = hello_times_[from.key()];
     hellos.erase(std::remove_if(hellos.begin(), hellos.end(),
@@ -441,11 +368,11 @@ void MockServer::on_hello(const Frame& frame, const net::Address& from) {
     has_ctx_ = true;
     HelloAck ack;
     ack.session_id = session_id_;
-    ack.robot_id = cap_.robot_id;
-    ack.robot_name = cap_.name;
-    ack.form = cap_.form;
+    ack.robot_id = cap_->robot_id;
+    ack.robot_name = cap_->name;
+    ack.form = cap_->form;
     ack.robot_nonce = robot_nonce_;
-    ack.caps_hash = cap_.caps_hash;
+    ack.caps_hash = cap_->caps_hash;
     ack.ctrl_port = config_.ctrl_port;
     ack.video_port = 0;
     ack.depth_port = 0;
@@ -455,7 +382,7 @@ void MockServer::on_hello(const Frame& frame, const net::Address& from) {
     send(kHelloAck, pack_hello_ack(ack), 0, kStreamCtrl, from, false);
 }
 
-void MockServer::on_auth(const Frame& frame, const net::Address& from) {
+void UrcServer::on_auth(const Frame& frame, const net::Address& from) {
     uint64_t now = monotonic_ms();
     auto locked = lock_until_ms_.find(from.key());
     if (locked != lock_until_ms_.end() && now < locked->second) {
@@ -491,7 +418,7 @@ void MockServer::on_auth(const Frame& frame, const net::Address& from) {
     send(kAuthOk, pack_auth_ok(0, ctx_.key_confirm, net::now_us()), 0, kStreamCtrl, from, false);
 }
 
-void MockServer::handle_encrypted(const Frame& frame, const net::Address& from) {
+void UrcServer::handle_encrypted(const Frame& frame, const net::Address& from) {
     if (!(from == peer_)) {
         ++stats_.gate_drop;
         return;
@@ -506,11 +433,11 @@ void MockServer::handle_encrypted(const Frame& frame, const net::Address& from) 
     }
 }
 
-bool MockServer::is_controller(const net::Address& from) const {
+bool UrcServer::is_controller(const net::Address& from) const {
     return claimed_ && has_peer_ && peer_ == from;
 }
 
-void MockServer::on_session_ctrl(const Frame& frame) {
+void UrcServer::on_session_ctrl(const Frame& frame) {
     uint8_t action = 0;
     try {
         action = unpack_session_ctrl(frame.payload);
@@ -531,7 +458,8 @@ void MockServer::on_session_ctrl(const Frame& frame) {
             if (!is_controller(peer_)) return;
             claimed_ = false;
             armed_ = false;
-            std::fill(axes_.begin(), axes_.end(), 0.0f);
+            runtime_->disarm();
+            runtime_->safe(SafeAction::kZero);
             break;
         case kActViewer:
             send_error(kErrRole, "viewer not implemented");
@@ -548,6 +476,7 @@ void MockServer::on_session_ctrl(const Frame& frame) {
             armed_ = true;
             watchdog_fired_ = false;
             last_ctrl_ms_ = monotonic_ms();
+            runtime_->enter_armed();
             send_event(kEvtArmed, 0, "armed");
             break;
         case kActReleaseEstop:
@@ -555,7 +484,8 @@ void MockServer::on_session_ctrl(const Frame& frame) {
             estop_latched_ = false;
             armed_ = false;
             watchdog_fired_ = false;
-            std::fill(axes_.begin(), axes_.end(), 0.0f);
+            runtime_->disarm();
+            runtime_->safe(SafeAction::kZero);
             send_event(kEvtEstopReleased, 0, "estop released");
             break;
         default:
@@ -564,10 +494,10 @@ void MockServer::on_session_ctrl(const Frame& frame) {
     }
 }
 
-void MockServer::on_ctrl(const Frame& frame) {
+void UrcServer::on_ctrl(const Frame& frame) {
     if (!claimed_ || !armed_ || estop_latched_) {
         ++stats_.invalid_ctrl;
-        std::fill(axes_.begin(), axes_.end(), 0.0f);
+        runtime_->safe(SafeAction::kZero);
         return;
     }
     Ctrl ctrl;
@@ -577,24 +507,24 @@ void MockServer::on_ctrl(const Frame& frame) {
         ++stats_.invalid_ctrl;
         return;
     }
-    if (ctrl.axes.size() != cap_.channels.size()) {
+    if (ctrl.axes.size() != cap_->channels.size()) {
         ++stats_.invalid_ctrl;
         send_error(kErrRange, "bad axis count");
         return;
     }
-    if (std::find(cap_.mode_ids.begin(), cap_.mode_ids.end(), ctrl.mode) == cap_.mode_ids.end()) {
+    if (std::find(cap_->mode_ids.begin(), cap_->mode_ids.end(), ctrl.mode) == cap_->mode_ids.end()) {
         ++stats_.invalid_ctrl;
         send_error(kErrRange, "bad mode");
         return;
     }
     if ((ctrl.flags & 0x01) == 0) {
-        std::fill(axes_.begin(), axes_.end(), 0.0f);
+        runtime_->safe(SafeAction::kZero);
         last_ctrl_ms_ = monotonic_ms();
         return;
     }
     std::vector<float> values(ctrl.axes.size());
     for (size_t i = 0; i < ctrl.axes.size(); ++i) {
-        const auto& ch = cap_.channels[i];
+        const auto& ch = cap_->channels[i];
         float physical = static_cast<float>(ctrl.axes[i]) / 32767.0f * ch.scale;
         if (physical < ch.lo - 1e-3f || physical > ch.hi + 1e-3f) {
             ++stats_.invalid_ctrl;
@@ -603,13 +533,16 @@ void MockServer::on_ctrl(const Frame& frame) {
         }
         values[i] = physical;
     }
-    axes_ = values;
-    buttons_[0] = static_cast<uint16_t>(ctrl.buttons.size() > 0 ? ctrl.buttons[0] & 0xFFFF : 0);
+    AdapterCommand cmd;
+    cmd.mode = ctrl.mode;
+    cmd.axes = std::move(values);
+    cmd.buttons = static_cast<uint16_t>(ctrl.buttons.size() > 0 ? ctrl.buttons[0] & 0xFFFF : 0);
+    runtime_->submit(std::move(cmd));
     last_ctrl_ms_ = monotonic_ms();
     watchdog_fired_ = false;
 }
 
-void MockServer::on_estop(const Frame& frame) {
+void UrcServer::on_estop(const Frame& frame) {
     Estop estop;
     try {
         estop = unpack_estop(frame.payload);
@@ -621,11 +554,13 @@ void MockServer::on_estop(const Frame& frame) {
     ++stats_.estop;
     armed_ = false;
     watchdog_fired_ = false;
-    std::fill(axes_.begin(), axes_.end(), 0.0f);
+    runtime_->safe(SafeAction::kEstop);
+    safe_pending_ = true;
+    safe_started_ms_ = monotonic_ms();
     send_event(kEvtEstopAcked, 0, "estop acked");
 }
 
-void MockServer::on_ping(const Frame& frame) {
+void UrcServer::on_ping(const Frame& frame) {
     uint64_t echo = 0;
     try {
         echo = unpack_ping(frame.payload);
@@ -637,7 +572,7 @@ void MockServer::on_ping(const Frame& frame) {
 
 // ---------- state/timers ----------
 
-void MockServer::reset_session(bool keep_estop) {
+void UrcServer::reset_session(bool keep_estop) {
     has_peer_ = false;
     pending_ = false;
     authenticated_ = false;
@@ -646,12 +581,24 @@ void MockServer::reset_session(bool keep_estop) {
     session_id_ = 0;
     has_ctx_ = false;
     client_replay_ = ReplayWindow(2048);
-    std::fill(axes_.begin(), axes_.end(), 0.0f);
     if (!keep_estop) estop_latched_ = false;
     watchdog_fired_ = false;
+    adapter_stalled_ = false;
+    safe_pending_ = false;
+    runtime_->disarm();
+    runtime_->safe(SafeAction::kZero);
 }
 
-void MockServer::tick() {
+uint16_t UrcServer::fault_flags() const {
+    uint16_t flags = 0;
+    if (watchdog_fired_) flags |= 0x0001;
+    if (estop_latched_) flags |= 0x0002;
+    if (adapter_stalled_) flags |= 0x0010;      // bit4 adapter_fault/stall
+    if (safe_pending_) flags |= 0x0020;         // bit5 safe_action_pending
+    return flags;
+}
+
+void UrcServer::tick() {
     uint64_t now = monotonic_ms();
     if (pending_ && now - pending_since_ms_ > static_cast<uint64_t>(config_.session_timeout_ms)) {
         pending_ = false;
@@ -664,11 +611,33 @@ void MockServer::tick() {
         ++stats_.sessions_expired;
         reset_session(true);
     }
+    if (runtime_->stalled(50) && !adapter_stalled_) {
+        adapter_stalled_ = true;
+        ++stats_.adapter_stall;
+        if (armed_) {
+            armed_ = false;
+            watchdog_fired_ = true;
+            ++stats_.watchdog;
+            runtime_->disarm();
+            runtime_->safe(SafeAction::kZero);
+            send_event(kEvtWatchdog, 1, "watchdog: adapter stall");
+        }
+    } else if (!runtime_->stalled(50)) {
+        adapter_stalled_ = false;
+    }
+    if (safe_pending_ && now - safe_started_ms_ > 100) {
+        safe_pending_ = false;
+        if (adapter_stalled_) {
+            ++stats_.safe_timeout;
+            send_event(kEvtSafeTimeout, 1, "safe action timeout");
+        }
+    }
     if (armed_ && now - last_ctrl_ms_ > static_cast<uint64_t>(config_.watchdog_ms)) {
         armed_ = false;
         watchdog_fired_ = true;
         ++stats_.watchdog;
-        std::fill(axes_.begin(), axes_.end(), 0.0f);
+        runtime_->disarm();
+        runtime_->safe(SafeAction::kZero);
         send_event(kEvtWatchdog, 1, "watchdog: zero speed");
     }
     if (authenticated_) {
@@ -681,7 +650,7 @@ void MockServer::tick() {
             send_model();
         }
         if (now >= next_video_ms_ && !config_.no_camera) {
-            next_video_ms_ = now + 1000 / std::max(1, cap_.video_fps);
+            next_video_ms_ = now + 1000 / std::max(1, cap_->video_fps);
             send_video();
         }
     }
@@ -693,7 +662,7 @@ void MockServer::tick() {
 
 // ---------- stats ----------
 
-void MockServer::write_stats() {
+void UrcServer::write_stats() {
     if (config_.stats_file.empty()) return;
     nlohmann::json j = {
         {"rx_frames", stats_.rx_frames}, {"tx_frames", stats_.tx_frames},
@@ -703,7 +672,8 @@ void MockServer::write_stats() {
         {"ttl_dropped", stats_.ttl_dropped}, {"invalid_ctrl", stats_.invalid_ctrl},
         {"watchdog", stats_.watchdog}, {"estop", stats_.estop},
         {"sessions_expired", stats_.sessions_expired}, {"dropped_tx", stats_.dropped_tx},
-        {"corrupt_tx", stats_.corrupt_tx},
+        {"corrupt_tx", stats_.corrupt_tx}, {"adapter_stall", stats_.adapter_stall},
+        {"safe_timeout", stats_.safe_timeout},
         {"session", {{"authenticated", authenticated_}, {"claimed", claimed_}, {"armed", armed_},
                      {"estop_latched", estop_latched_}, {"pending", pending_}}},
     };
@@ -717,10 +687,10 @@ void MockServer::write_stats() {
 
 // ---------- main loop ----------
 
-int MockServer::run() {
+int UrcServer::run() {
     std::cout << "[mock] ctrl=" << config_.bind << ":" << config_.ctrl_port
               << " discovery=" << config_.discovery_port << " caps_hash=0x" << std::hex
-              << cap_.caps_hash << std::dec << " joints=" << cap_.joint_order.size() << std::endl;
+              << cap_->caps_hash << std::dec << " joints=" << cap_->joint_order.size() << std::endl;
     write_stats();
     next_telem_ms_ = next_model_ms_ = next_video_ms_ = next_stats_ms_ = monotonic_ms();
     while (!stop_ || !stop_->load()) {
@@ -737,3 +707,5 @@ int MockServer::run() {
 }
 
 }  // namespace urc
+
+

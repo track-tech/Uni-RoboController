@@ -96,14 +96,44 @@ def _secret(tmp_path: Path) -> tuple[bytes, Path]:
     return secret, path
 
 
+def _server_bin() -> str | None:
+    return os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")
+
+
+def _target_kind() -> str:
+    kind = os.environ.get("URC_CTS_TARGET_KIND")
+    if _server_bin() and not kind:
+        pytest.fail("URC_CTS_SERVER_BIN requires URC_CTS_TARGET_KIND=mock|reference-agent")
+    if kind and kind not in ("mock", "reference-agent"):
+        pytest.fail(f"bad URC_CTS_TARGET_KIND: {kind}")
+    if _server_bin():
+        return kind or "mock"
+    return "ref-server"
+
+
+def _capability_for(kind: str, camera: bool) -> Path:
+    if kind == "reference-agent":
+        name = "capability.mock_quadruped.json" if camera else "capability.reference_agent.json"
+    elif kind in ("mock", "ref-server"):
+        name = "capability.mock_quadruped.json"
+    else:
+        env = os.environ.get("URC_CTS_CAPABILITY")
+        if not env:
+            pytest.fail("external target requires URC_CTS_CAPABILITY")
+        return Path(env)
+    return ROOT / "protocol" / "examples" / name
+
+
 def _start(tmp_path: Path, extra_args: list[str] | None = None, camera: bool = False) -> ServerHandle:
     extra = list(extra_args or [])
     secret, secret_file = _secret(tmp_path)
     ctrl, disc = free_port(), free_port()
     stats_file = str(tmp_path / "stats.json")
-    capability = str(ROOT / "protocol" / "examples" / "capability.mock_quadruped.json")
+    kind = _target_kind()
+    capability = str(_capability_for(kind, camera))
+    server_bin = _server_bin()
 
-    if os.environ.get("URC_CTS_MOCK_BIN"):
+    if server_bin:
         mock_stats = stats_file
         if os.name == "nt":
             # MSYS/C++ mock 写绝对 Windows 路径会失败；改用仓库内相对路径
@@ -111,10 +141,10 @@ def _start(tmp_path: Path, extra_args: list[str] | None = None, camera: bool = F
             local.mkdir(exist_ok=True)
             stats_file = str(local / f"{os.getpid()}-{time.time_ns()}.json")
             mock_stats = os.path.relpath(stats_file, ROOT)
-        cmd = [os.environ["URC_CTS_MOCK_BIN"], "--bind", "127.0.0.1",
+        cmd = [server_bin, "--bind", "127.0.0.1",
                "--ctrl-port", str(ctrl), "--discovery-port", str(disc),
                "--capability", capability, "--secret-file", str(secret_file),
-               "--stats-file", mock_stats]
+               "--stats-file", mock_stats, "--test-hooks"]
         if not camera:
             cmd.append("--no-camera")
         cmd += extra
@@ -150,8 +180,8 @@ def make_server(tmp_path):
 
     def start(extra: list[str] | None = None, camera: bool = False) -> ServerHandle:
         if os.environ.get("URC_CTS_REQUIRE_EXTERNAL") == "1" and not (
-                os.environ.get("URC_CTS_MOCK_BIN") or os.environ.get("URC_CTS_TARGET")):
-            pytest.fail("URC_CTS_REQUIRE_EXTERNAL=1 but neither MOCK_BIN nor TARGET is set")
+                _server_bin() or os.environ.get("URC_CTS_TARGET")):
+            pytest.fail("URC_CTS_REQUIRE_EXTERNAL=1 but neither SERVER_BIN nor TARGET is set")
         if os.environ.get("URC_CTS_TARGET"):
             handle = _external()
         else:
@@ -220,8 +250,7 @@ def pytest_sessionfinish(session, exitstatus):
                       "detail": result.get("detail", "")})
     summary = {k: sum(1 for c in cases if c["status"] == k)
                for k in ("passed", "failed", "skipped", "xfail")}
-    target = os.environ.get("URC_CTS_TARGET") or (
-        "mock" if os.environ.get("URC_CTS_MOCK_BIN") else "ref-server")
+    target = os.environ.get("URC_CTS_TARGET") or _target_kind()
     payload = {"schema": "urc-cts-report/v1", "suite": "dynamic",
                "target": target,
                "started_at": str(session.startpath), "cases": cases, "summary": summary}
