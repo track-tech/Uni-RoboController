@@ -307,7 +307,7 @@ reference-agent:
   - 两份 cts 报告（mock + reference-agent）+ `--expect-target` 输出；
   - 30 min soak 报告（mock）与 5 min soak 报告（reference-agent）；
   - `urc_adapter_tests`/`urc_runtime_tests`/`urc_config_tests`/SIGTERM 输出；
-  - `task-29` Gate 通过后 `task-30` 实现、`task-31` 独立审计。
+  - `task-35` Gate 通过后 `task-36` 实现、`task-37` 独立审计。
 
 ## 10. Rev.3 关闭项（对应 Round 2 P1）
 
@@ -335,4 +335,5 @@ reference-agent:
 1. `--camera` 的参考 capability 是否复用 `capability.mock_quadruped.json`（S2 采用复用）。
 2. Release 打包是否关闭 test hooks（S2 CI 之外不做打包验证，Gate 记录限制）。
 3. 30 min soak 是否阻塞 Gate（Rev.3：阻塞；可并行跑）。
+
 

@@ -78,7 +78,7 @@ CI 运行记录：<https://github.com/track-tech/Uni-RoboController/actions/work
   **全部成功**；mock-soak 未触发（需 dispatch 或 `[soak]` 提交）。
   <https://github.com/track-tech/Uni-RoboController/actions/runs/44781937841>
 - 本地验证：Python ref CTS 23 passed；C++ mock CTS 16 passed（3 次连续）；C++ 向量 167 checks；构建 `-Werror` 通过。
-- 待办：30 min soak 执行证据、独立审计（task-6）、S2 最小参考 Agent。
+- 待办：30 min soak 执行证据、独立审计（task-6）、S2 最小参考 Agent（已启动，见 §6）。
 
 ### 5.1 审计与最终结果（2026-11-21）
 
@@ -90,3 +90,19 @@ CI 运行记录：<https://github.com/track-tech/Uni-RoboController/actions/work
 - CTS：dynamic 11 个 P0 全 passed + arch K-01 passed；Python ref 25 passed、C++ mock 17 passed（连续 3 次）；
   C++ 向量 167 checks。
 - 遗留 P2：`--verbose`、TTL 注入语义、URCPAIR 日志约束、soak watchdog/dropped 断言、ANNOUNCE 限速 CTS。
+
+## 6. S2 进展（最小参考 Agent + Adapter 拆分，2026-11-29）
+
+- 方案门禁：Brief Rev.3.1 + 4 名独立评审 × 3 轮，最终 **PASS**；见 [stage-S2-gate.md](../reviews/stage-S2-gate.md)。
+- 实现：
+  - `agent/include/urc/robot_adapter.h`、`src/robot_adapter.cpp`：`IRobotAdapter` + `SimAdapter` +
+    `AdapterRuntime`（独立控制线程、命令信箱、generation、心跳/stall、safe_action 优先）。
+  - `server_core.h/.cpp`：由 `mock_server.cpp` 拆出，协议/会话/安全/注入单点；adapter 只做机器人侧。
+  - `apps/mock_robot.cpp`（UrcServer + SimAdapter）与 `apps/urc-reference-agent.cpp`（配置驱动、默认无相机）。
+  - `reference/agent.json`、`reference/README.md`；control-only capability（`streams: []`）。
+  - CTS：`URC_CTS_SERVER_BIN` + 必填 `URC_CTS_TARGET_KIND`、`--expect-target`、target×camera capability 矩阵。
+  - 测试：`urc_adapter_tests`、`urc_runtime_tests`（BlockingAdapter stall）、`urc_config_tests`（SIGTERM/配置负例）。
+- CI（run [46236249003](https://github.com/track-tech/Uni-RoboController/actions/runs/46236249003)）：
+  lint / vectors / cts / mock-integration / mock-asan / agent-x86_64 / reference-agent 全绿；仅 arch 报告 duration 修复后待复跑。
+- 本地：Python ref CTS dynamic 17 passed；adapter/runtime 测试 Debug+Release 通过；C++ 源码 `-Werror` 编译通过。
+- 待办：aarch64 复跑、S2 独立审计（task-37）、soak 证据归档。

@@ -71,8 +71,6 @@ if(URC_BUILD_APPS)
         $<TARGET_FILE:urc-reference-agent> ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()
 
-enable_testing()
-
 add_executable(urc_adapter_tests tests/test_adapter.cpp)
 target_link_libraries(urc_adapter_tests PRIVATE urc_adapter)
 target_compile_definitions(urc_adapter_tests PRIVATE
