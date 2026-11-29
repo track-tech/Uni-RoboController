@@ -210,12 +210,20 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -E "e: | error:|FAILURE:|What went wrong|Caused by:" build.log | head -40 | while IFS= read -r line; do
+              echo "::error::android: ${line}"
+            done
+          fi
+          exit "$rc"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: urc-android-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: urc-android-build-log
+          path: android/build.log
 
   mock-soak:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[soak]'))
