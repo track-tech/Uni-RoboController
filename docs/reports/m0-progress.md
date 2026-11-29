@@ -102,7 +102,9 @@ CI 运行记录：<https://github.com/track-tech/Uni-RoboController/actions/work
   - `reference/agent.json`、`reference/README.md`；control-only capability（`streams: []`）。
   - CTS：`URC_CTS_SERVER_BIN` + 必填 `URC_CTS_TARGET_KIND`、`--expect-target`、target×camera capability 矩阵。
   - 测试：`urc_adapter_tests`、`urc_runtime_tests`（BlockingAdapter stall）、`urc_config_tests`（SIGTERM/配置负例）。
-- CI（run [46236249003](https://github.com/track-tech/Uni-RoboController/actions/runs/46236249003)）：
-  lint / vectors / cts / mock-integration / mock-asan / agent-x86_64 / reference-agent 全绿；仅 arch 报告 duration 修复后待复跑。
-- 本地：Python ref CTS dynamic 17 passed；adapter/runtime 测试 Debug+Release 通过；C++ 源码 `-Werror` 编译通过。
-- 待办：aarch64 复跑、S2 独立审计（task-37）、soak 证据归档。
+- CI（run [46243819116](https://github.com/track-tech/Uni-RoboController/actions/runs/46243819116)）：
+  lint / vectors / cts / mock-integration / mock-asan / agent-x86_64 / reference-agent / agent-aarch64 全 success；
+  30 min soak run [46238015434](https://github.com/track-tech/Uni-RoboController/actions/runs/46238015434) 9/9 success。
+- 本地：Python ref CTS dynamic 17 passed；adapter/runtime/server_validation 测试 Debug+Release 通过；C++ 源码 `-Werror` 编译通过。
+- 审计：P1-1..6 修复并由 s2-auditor 复审 PASS；P1-7 单提交偏差书面接受；遗留 P2 记入 S2.1。S2 已关闭，见 [stage-S2-close.md](../reviews/stage-S2-close.md)。
+
