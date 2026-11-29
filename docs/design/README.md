@@ -5,8 +5,9 @@
 | 文件 | 说明 |
 |---|---|
 | `app-mockup-v2.html` / `app-mockup-v2.png` | 视觉方向 02：参考妙动 Mondo / Beni App 的浅色相机语言（竖屏） |
-| `app-mockup-v3-landscape.html` / `app-mockup-v3-landscape.png` | **视觉方向 03**：横屏 + 夹持手柄 + URDF 实时同步（当前重点） |
+| `app-mockup-v3-landscape.html` / `app-mockup-v3-landscape.png` | **视觉方向 03（已确认）**：横屏 + 夹持手柄 + URDF 实时同步 |
 | `app-mockup-v3-screen.png` | 横屏页面屏幕细节放大图（便于评审 UI 细节） |
+| `ui-spec-landscape.md` | 横屏模式的实现规格：布局、组件、数据绑定、状态与验收 |
 | `app-mockup.html` / `app-mockup.png` | 旧版（视觉方向 01，深色工业风），保留对比 |
 | `video-field.jpg` | v2/v3 视频画面占位照片，来自 Unsplash（免费使用） |
 
