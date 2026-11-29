@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
             else if (arg == "--secret-file") config.secret_file = next("--secret-file");
             else if (arg == "--stats-file") config.stats_file = next("--stats-file");
             else if (arg == "--no-camera") config.no_camera = true;
+            else if (arg == "--camera") config.no_camera = false;
             else if (arg == "--stale-state") config.stale_state = true;
             else if (arg == "--drop") config.drop = std::stod(next("--drop"));
             else if (arg == "--hold-next-ms") config.hold_next_ms = std::stoi(next("--hold-next-ms"));

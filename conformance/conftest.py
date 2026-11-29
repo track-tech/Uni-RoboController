@@ -145,8 +145,7 @@ def _start(tmp_path: Path, extra_args: list[str] | None = None, camera: bool = F
                "--ctrl-port", str(ctrl), "--discovery-port", str(disc),
                "--capability", capability, "--secret-file", str(secret_file),
                "--stats-file", mock_stats, "--test-hooks"]
-        if not camera:
-            cmd.append("--no-camera")
+        cmd.append("--camera" if camera else "--no-camera")
         cmd += extra
     else:
         cmd = [sys.executable, str(ROOT / "tools/codec_ref/ref_server.py"),
