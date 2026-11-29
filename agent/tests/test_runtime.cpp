@@ -35,6 +35,7 @@ public:
             block_finished = true;
         }
         last_x = cmd.axes.empty() ? 0.f : cmd.axes[0];
+        last_generation = cmd.generation;
     }
     void safe_action(urc::SafeAction action) override {
         last_action.store(static_cast<int>(action));
@@ -58,6 +59,7 @@ public:
     urc::AdapterConfig cfg_{};
     urc::Capability cap_;
     std::atomic<float> last_x{0.f};
+    std::atomic<uint64_t> last_generation{0};
     std::atomic<int> last_action{static_cast<int>(urc::SafeAction::kZero)};
     std::atomic<bool> safe_seen{false};
     std::atomic<bool> block_started{false};
@@ -95,14 +97,18 @@ int main() {
     urc::AdapterCommand cmd;
     cmd.axes = {0.5f};
 
-    // safe_action 优先且递增 generation
+    // 命令带 generation；safe 后新命令 generation 必须递增
     runtime.submit(cmd);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    const uint64_t first_gen = raw->last_generation.load();
     auto gen = runtime.generation();
     runtime.safe(urc::SafeAction::kEstop);
     check(wait_for(raw->safe_seen, 1000), "safe_seen");
     check(raw->last_action.load() == static_cast<int>(urc::SafeAction::kEstop), "estop action");
     check(runtime.generation() == gen + 1, "generation");
+    runtime.submit(cmd);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    check(raw->last_generation.load() > first_gen, "stamped generation");
 
     // 适配器阻塞 200ms → 心跳超时，stall 可被 server 检测
     raw->block_next_ms = 200;

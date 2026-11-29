@@ -28,9 +28,29 @@ if "$bin" --config "$tmp/bad.json" --check-config >/dev/null 2>&1; then
 fi
 
 rm -f "$secret"
-if "$bin" --config "$cfg" --check-config >/dev/null 2>&1; then
+if "$bin" --config "$cfg" --check-config >/dev/null; then
   echo "missing secret was accepted" >&2
   exit 1
 fi
+
+head -c 32 /dev/urandom >"$secret"
+
+python3 - "$cfg" "$bin" <<'PY'
+import socket
+import subprocess
+import sys
+
+cfg, binary = sys.argv[1], sys.argv[2]
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind(("127.0.0.1", 47800))
+try:
+    rc = subprocess.run([binary, "--config", cfg, "--check-config"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+finally:
+    sock.close()
+if rc == 0:
+    print("occupied ctrl port was accepted", file=sys.stderr)
+    sys.exit(1)
+PY
 
 echo "config tests ok"

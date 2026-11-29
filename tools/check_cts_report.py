@@ -40,6 +40,8 @@ def check(data: dict, expected: list[str], name: str, expect_target: str | None 
     missing = sorted(set(expected) - set(ids))
     if missing:
         errors.append(f"{name}: missing P0 IDs {missing}")
+    if len(ids) != len(set(ids)):
+        errors.append(f"{name}: duplicate case IDs")
     for case in cases:
         if case.get("id") not in expected:
             continue

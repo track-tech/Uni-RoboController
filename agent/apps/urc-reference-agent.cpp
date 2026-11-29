@@ -30,7 +30,8 @@ void usage() {
                  "  --watchdog-ms MS         override watchdog (300)\n"
                  "  --ctrl-ttl-ms MS         override control TTL (200)\n"
                  "  --session-timeout-ms MS  override session timeout (5000)\n"
-                 "  --test-hooks             enable test-only hooks (hold/stale)\n"
+                 "  --test-hooks             enable test-only hooks (hold/stale/stall)\n"
+                 "  --adapter-stall-ms MS    test hook: block first adapter command\n"
                  "  --hold-next-ms MS        test hook: hold next CTRL\n"
                  "  --stale-state            test hook: stop MODEL_STATE\n"
                  "  --verbose                verbose logs\n"
@@ -153,6 +154,7 @@ int main(int argc, char** argv) {
     std::string cli_bind, cli_cap, cli_secret, cli_stats;
     int cli_ctrl = -1, cli_disc = -1, cli_web = -1, cli_watch = -1, cli_ttl = -1, cli_session = -1;
     int hold_next = 0;
+    int adapter_stall_ms = 0;
     bool stale_state = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -180,6 +182,7 @@ int main(int argc, char** argv) {
             else if (arg == "--ctrl-ttl-ms") cli_ttl = std::stoi(next("--ctrl-ttl-ms"));
             else if (arg == "--session-timeout-ms") cli_session = std::stoi(next("--session-timeout-ms"));
             else if (arg == "--test-hooks") test_hooks = true;
+            else if (arg == "--adapter-stall-ms") adapter_stall_ms = std::stoi(next("--adapter-stall-ms"));
             else if (arg == "--hold-next-ms") hold_next = std::stoi(next("--hold-next-ms"));
             else if (arg == "--stale-state") stale_state = true;
             else if (arg == "--verbose") cli_verbose = true;
@@ -208,10 +211,16 @@ int main(int argc, char** argv) {
     if (cli_ttl > 0) cfg.ctrl_ttl_ms = cli_ttl;
     if (cli_session > 0) cfg.session_timeout_ms = cli_session;
     if (cli_verbose) cfg.verbose = true;
-    if ((hold_next > 0 || stale_state) && !test_hooks) {
+    if ((hold_next > 0 || stale_state || adapter_stall_ms > 0) && !test_hooks) {
         std::cerr << "test hooks require --test-hooks" << std::endl;
         return 2;
     }
+#ifndef URC_ENABLE_TEST_HOOKS
+    if (test_hooks) {
+        std::cerr << "test hooks are disabled in this build" << std::endl;
+        return 2;
+    }
+#endif
     if (!validate_secret(cfg.secret_file, err) || !validate_stats(cfg.stats_file, err)) {
         std::cerr << "config error: " << err << std::endl;
         return 2;
@@ -225,6 +234,15 @@ int main(int argc, char** argv) {
         std::string init_err;
         if (!adapter->init(adapter_cfg, init_err)) {
             std::cerr << "config error: " << init_err << std::endl;
+            return 2;
+        }
+        urc::net::UdpSocket ctrl_probe, discovery_probe;
+        if (!ctrl_probe.open(cfg.bind, static_cast<uint16_t>(cfg.ctrl_port))) {
+            std::cerr << "config error: ctrl port unavailable: " << cfg.ctrl_port << std::endl;
+            return 2;
+        }
+        if (!discovery_probe.open(cfg.bind, static_cast<uint16_t>(cfg.discovery_port))) {
+            std::cerr << "config error: discovery port unavailable: " << cfg.discovery_port << std::endl;
             return 2;
         }
         std::cout << "[reference-agent] config ok: " << config_path << std::endl;
@@ -246,6 +264,7 @@ int main(int argc, char** argv) {
     server_cfg.ctrl_ttl_ms = cfg.ctrl_ttl_ms;
     server_cfg.session_timeout_ms = cfg.session_timeout_ms;
     server_cfg.test_hooks = test_hooks;
+    server_cfg.adapter_stall_ms = adapter_stall_ms;
     server_cfg.verbose = cfg.verbose;
     server_cfg.strict_media = true;
     server_cfg.policy_name = "reference";

@@ -52,6 +52,7 @@ public:
             }
         }
         axes_.assign(cap_.channels.size(), 0.0f);
+        stall_ms_ = cfg_.stall_ms;
         return true;
     }
 
@@ -60,6 +61,11 @@ public:
     void on_disarm() override { std::fill(axes_.begin(), axes_.end(), 0.0f); }
     void apply_command(const AdapterCommand& cmd) override {
         if (cmd.axes.size() != cap_.channels.size()) return;
+        if (stall_ms_ > 0) {
+            int ms = stall_ms_;
+            stall_ms_ = 0;
+            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        }
         for (size_t i = 0; i < cmd.axes.size(); ++i) {
             const auto& ch = cap_.channels[i];
             axes_[i] = std::clamp(cmd.axes[i], ch.lo, ch.hi);
@@ -187,6 +193,7 @@ private:
     uint32_t mode_ = 0;
     uint16_t buttons_ = 0;
     bool estop_ = false;
+    int stall_ms_ = 0;
 };
 
 }  // namespace
@@ -228,6 +235,7 @@ void AdapterRuntime::submit(AdapterCommand cmd) {
     {
         std::lock_guard<std::mutex> lock(mu_);
         if (safe_pending_.load()) return;
+        cmd.generation = generation_;
         command_ = std::move(cmd);
         command_pending_ = true;
     }
@@ -320,8 +328,10 @@ void AdapterRuntime::run() {
                 mode = mode_.load();
             }
             if (!do_safe && command_pending_) {
-                do_cmd = true;
-                cmd = command_;
+                if (command_.generation == generation_) {
+                    do_cmd = true;
+                    cmd = command_;
+                }
                 command_pending_ = false;
             }
         }
@@ -330,7 +340,15 @@ void AdapterRuntime::run() {
         if (do_disarm) adapter_->on_disarm();
         if (do_armed) adapter_->on_enter_armed();
         if (do_mode) adapter_->on_mode_change(mode);
-        if (do_cmd) adapter_->apply_command(cmd);
+        if (do_cmd) {
+            const auto start = std::chrono::steady_clock::now();
+            adapter_->apply_command(cmd);
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - start);
+            if (elapsed > std::chrono::milliseconds(2)) {
+                apply_slow_.store(apply_slow_.load() + 1);
+            }
+        }
 
         auto telem = adapter_->telemetry();
         auto model = adapter_->model_state();

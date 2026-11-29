@@ -49,6 +49,8 @@ jobs:
         run: python -m pytest conformance -m dynamic -q --tb=short
       - name: Check report
         run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-report.json
+      - name: Checker negative tests
+        run: python tools/test_check_cts_report.py
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -113,6 +115,15 @@ jobs:
           ./agent/build/urc-reference-agent --help
           ./agent/build/urc-reference-agent --config reference/agent.json --check-config
           bash tools/check_sigterm.sh agent/build/urc-reference-agent reference/agent.json artifacts/reference-stats.json
+      - name: Release hooks negative
+        run: |
+          cmake -S agent -B agent/build-nohooks -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON \
+            -DURC_ENABLE_TEST_HOOKS=OFF
+          cmake --build agent/build-nohooks -j --target urc-reference-agent
+          if ./agent/build-nohooks/urc-reference-agent --config reference/agent.json --test-hooks >/dev/null 2>&1; then
+            echo "release build accepted --test-hooks" >&2
+            exit 1
+          fi
       - name: CTS dynamic (reference-agent)
         env:
           URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build/urc-reference-agent
@@ -122,6 +133,12 @@ jobs:
         run: python -m pytest conformance -m dynamic -q --tb=short
       - name: Check report
         run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-agent-report.json --expect-target reference-agent
+      - name: Agent-only hooks (safe_action_timeout 0x0006)
+        env:
+          URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build/urc-reference-agent
+          URC_CTS_TARGET_KIND: reference-agent
+          URC_CTS_REQUIRE_EXTERNAL: "1"
+        run: python -m pytest conformance -m agent_only -q --tb=short
       - name: 5 min soak
         run: |
           python tools/soak.py --bin agent/build/urc-reference-agent --config reference/agent.json \

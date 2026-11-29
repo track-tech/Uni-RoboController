@@ -91,7 +91,7 @@ def main() -> int:
     if args.no_inject:
         cmd += ["--no-camera"]
     else:
-        cmd += ["--no-camera", "--drop", str(args.drop), "--seed", str(args.seed)]
+        cmd += ["--no-camera", "--test-hooks", "--drop", str(args.drop), "--seed", str(args.seed)]
     if args.server_args:
         cmd += args.server_args.split()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)

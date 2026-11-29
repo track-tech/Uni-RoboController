@@ -215,6 +215,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "static: 静态校验，不启动服务端")
     config.addinivalue_line("markers", "cts_id(id): CTS 用例 ID（写入报告）")
     config.addinivalue_line("markers", "mock_only: 仅对 mock 运行（需要注入参数）")
+    config.addinivalue_line("markers", "agent_only: 仅对 C++ server 目标运行（agent hooks）")
     CFG["allow_motion"] = config.getoption("--allow-motion")
 
 

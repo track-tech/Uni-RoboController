@@ -39,6 +39,7 @@ void usage() {
 
 int main(int argc, char** argv) {
     urc::ServerConfig config;
+    bool saw_injection = false;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         auto next = [&](const char* name) -> std::string {
@@ -58,10 +59,11 @@ int main(int argc, char** argv) {
             else if (arg == "--stats-file") config.stats_file = next("--stats-file");
             else if (arg == "--no-camera") config.no_camera = true;
             else if (arg == "--camera") config.no_camera = false;
-            else if (arg == "--stale-state") config.stale_state = true;
-            else if (arg == "--drop") config.drop = std::stod(next("--drop"));
-            else if (arg == "--hold-next-ms") config.hold_next_ms = std::stoi(next("--hold-next-ms"));
-            else if (arg == "--corrupt-aead") config.corrupt_aead = std::stod(next("--corrupt-aead"));
+            else if (arg == "--stale-state") { config.stale_state = true; saw_injection = true; }
+            else if (arg == "--drop") { config.drop = std::stod(next("--drop")); saw_injection = true; }
+            else if (arg == "--hold-next-ms") { config.hold_next_ms = std::stoi(next("--hold-next-ms")); saw_injection = true; }
+            else if (arg == "--corrupt-aead") { config.corrupt_aead = std::stod(next("--corrupt-aead")); saw_injection = true; }
+            else if (arg == "--adapter-stall-ms") { config.adapter_stall_ms = std::stoi(next("--adapter-stall-ms")); saw_injection = true; }
             else if (arg == "--seed") config.seed = static_cast<uint32_t>(std::stoul(next("--seed")));
             else if (arg == "--watchdog-ms") config.watchdog_ms = std::stoi(next("--watchdog-ms"));
             else if (arg == "--ctrl-ttl-ms") config.ctrl_ttl_ms = std::stoi(next("--ctrl-ttl-ms"));
@@ -82,6 +84,16 @@ int main(int argc, char** argv) {
         }
     }
     config.strict_media = false;
+#ifndef URC_ENABLE_TEST_HOOKS
+    if (config.test_hooks || saw_injection) {
+        std::cerr << "test hooks are disabled in this build" << std::endl;
+        return 2;
+    }
+#endif
+    if (saw_injection && !config.test_hooks) {
+        std::cerr << "injection options require --test-hooks" << std::endl;
+        return 2;
+    }
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
     try {

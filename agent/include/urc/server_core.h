@@ -20,6 +20,9 @@
 
 namespace urc {
 
+bool validate_model_state(const Capability& cap, const ModelStateView& state, std::string& err);
+bool validate_video_frame(const Capability& cap, const VideoFrame& frame, std::string& err);
+
 struct ServerConfig {
     std::string bind = "0.0.0.0";
     uint16_t ctrl_port = 47800;
@@ -42,6 +45,7 @@ struct ServerConfig {
     bool strict_media = true;
     std::string policy_name = "mock";
     std::string adapter = "sim";
+    int adapter_stall_ms = 0;
 };
 
 struct ServerStats {
@@ -132,6 +136,7 @@ private:
 
     bool watchdog_fired_ = false;
     bool adapter_stalled_ = false;
+    bool state_invalid_ = false;
     bool safe_pending_ = false;
     uint64_t safe_started_ms_ = 0;
     uint32_t telem_seq_ = 0;

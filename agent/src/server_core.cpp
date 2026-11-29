@@ -21,6 +21,33 @@
 
 namespace urc {
 
+bool validate_model_state(const Capability& cap, const ModelStateView& state, std::string& err) {
+    if (state.joint_pos.size() != cap.joint_order.size()) {
+        err = "joint count mismatch";
+        return false;
+    }
+    for (float v : state.joint_pos) {
+        if (!std::isfinite(v)) {
+            err = "joint value is not finite";
+            return false;
+        }
+    }
+    return true;
+}
+
+bool validate_video_frame(const Capability& cap, const VideoFrame& frame, std::string& err) {
+    if (frame.width != cap.video_w || frame.height != cap.video_h || frame.fps != cap.video_fps) {
+        err = "video format mismatch with capability";
+        return false;
+    }
+    const size_t expected = static_cast<size_t>(frame.width) * frame.height * 3;
+    if (frame.rgb888.size() != expected) {
+        err = "video byte size mismatch";
+        return false;
+    }
+    return true;
+}
+
 namespace {
 
 constexpr uint16_t kEvtEstopAcked = 0x0001;
@@ -63,8 +90,13 @@ UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter
     adapter_cfg.strict_media = config_.strict_media;
     adapter_cfg.policy_name = config_.policy_name;
     adapter_cfg.seed = config_.seed;
+    adapter_cfg.stall_ms = config_.adapter_stall_ms;
     if (!runtime_->start(adapter_cfg, error)) throw std::runtime_error("adapter init failed: " + error);
     cap_ = &runtime_->capability();
+    auto meta = runtime_->model_meta();
+    if (!meta.joint_order.empty() && meta.joint_order != cap_->joint_order) {
+        throw std::runtime_error("adapter model_meta joint_order mismatch with capability");
+    }
     if (!load_secret()) throw std::runtime_error("secret init failed");
     if (!ctrl_.open(config_.bind, config_.ctrl_port)) throw std::runtime_error("bind ctrl failed");
     if (!discovery_.open(config_.bind, config_.discovery_port)) throw std::runtime_error("bind discovery failed");
@@ -193,7 +225,7 @@ void UrcServer::send_telem() {
     Telemetry t;
     t.seq = ++telem_seq_;
     t.ts_us = net::now_us();
-    t.fsm_state = estop_latched_ ? 2 : (armed_ ? 1 : 0);
+    t.fsm_state = estop_latched_ ? 2 : ((adapter_stalled_ || state_invalid_) ? 3 : (armed_ ? 1 : 0));
     t.fault_flags = fault_flags();
     t.battery_pct = view.battery_pct;
     t.x = view.x;
@@ -207,7 +239,11 @@ void UrcServer::send_telem() {
 void UrcServer::send_model() {
     if (cap_->joint_order.empty()) return;
     auto view = runtime_->model_state();
-    if (view.joint_pos.size() != cap_->joint_order.size()) return;
+    std::string err;
+    if (!validate_model_state(*cap_, view, err)) {
+        state_invalid_ = true;
+        return;
+    }
     ModelState s;
     s.seq = ++model_seq_;
     s.ts_us = net::now_us();
@@ -223,8 +259,11 @@ void UrcServer::send_model() {
 void UrcServer::send_video() {
     auto frame = runtime_->next_video();
     if (!frame.has_value() || frame->rgb888.empty()) return;
-    const size_t expected = static_cast<size_t>(frame->width) * frame->height * 3;
-    if (frame->rgb888.size() != expected) return;
+    std::string err;
+    if (!validate_video_frame(*cap_, *frame, err)) {
+        state_invalid_ = true;
+        return;
+    }
     auto& data = frame->rgb888;
     const size_t chunk = 1190 - 23;
     size_t count = (data.size() + chunk - 1) / chunk;
@@ -594,6 +633,7 @@ uint16_t UrcServer::fault_flags() const {
     if (watchdog_fired_) flags |= 0x0001;
     if (estop_latched_) flags |= 0x0002;
     if (adapter_stalled_) flags |= 0x0010;      // bit4 adapter_fault/stall
+    if (state_invalid_) flags |= 0x0010;        // bit4 输出契约错误
     if (safe_pending_) flags |= 0x0020;         // bit5 safe_action_pending
     return flags;
 }
@@ -626,11 +666,11 @@ void UrcServer::tick() {
         adapter_stalled_ = false;
     }
     if (safe_pending_ && now - safe_started_ms_ > 100) {
-        safe_pending_ = false;
         if (adapter_stalled_) {
             ++stats_.safe_timeout;
             send_event(kEvtSafeTimeout, 1, "safe action timeout");
         }
+        safe_pending_ = false;
     }
     if (armed_ && now - last_ctrl_ms_ > static_cast<uint64_t>(config_.watchdog_ms)) {
         armed_ = false;
@@ -701,6 +741,9 @@ int UrcServer::run() {
         }
         tick();
     }
+    runtime_->safe(SafeAction::kZero);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    runtime_->stop();
     write_stats();
     std::cout << "[mock] bye" << std::endl;
     return 0;

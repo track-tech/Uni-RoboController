@@ -69,6 +69,11 @@ if(URC_BUILD_APPS)
     endif()
     add_test(NAME urc_config_tests COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_config.sh
         $<TARGET_FILE:urc-reference-agent> ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+    add_executable(urc_server_tests tests/test_server_validation.cpp)
+    target_link_libraries(urc_server_tests PRIVATE urc_server)
+    target_include_directories(urc_server_tests SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+    add_test(NAME urc_server_tests COMMAND urc_server_tests)
 endif()
 
 add_executable(urc_adapter_tests tests/test_adapter.cpp)

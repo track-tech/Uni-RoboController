@@ -22,11 +22,13 @@ struct AdapterConfig {
     bool strict_media = true;
     std::string policy_name = "sim";
     uint32_t seed = 0xC0FFEEu;
+    int stall_ms = 0;  // test hook: block first apply_command
 };
 
 enum class SafeAction { kZero, kDamping, kGetDown, kEstop };
 
 struct AdapterCommand {
+    uint64_t generation = 0;
     uint32_t mode = 0;
     std::vector<float> axes;
     uint16_t buttons = 0;
@@ -122,6 +124,7 @@ public:
     Health health() const;
     uint64_t heartbeat() const;
     uint64_t generation() const;
+    uint64_t apply_slow() const { return apply_slow_.load(); }
     bool stalled(uint32_t threshold_ms) const;
 
 private:
@@ -143,6 +146,7 @@ private:
     std::atomic<uint32_t> mode_{0};
     uint64_t generation_ = 0;
     std::atomic<uint64_t> heartbeat_{0};
+    std::atomic<uint64_t> apply_slow_{0};
     mutable TelemetryView telemetry_;
     mutable ModelStateView model_;
     mutable ModelMeta meta_;
