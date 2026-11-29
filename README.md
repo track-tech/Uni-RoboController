@@ -6,10 +6,24 @@
 
 > 仓库：<https://github.com/track-tech/Uni-RoboController>
 >
-> 状态：**设计阶段（v0.1，2026-11-19）**。范围已收敛为 B 方案（见
+> 状态：**S1/S2 完成 + Android MVP（2026-11-30）**。已交付协议/CTS/mock/参考 Agent、
+> 横屏 Compose 驾驶页 MVP（假数据）。范围按 B 方案（见
 > [ADR-0014](docs/adr/0014-scope-app-protocol-cts.md)）：本项目交付
 > **Android App + 协议 + CTS + mock/最小参考 Agent**；机器人端生产实现由厂商/社区按协议完成。
-> 代码尚未开始。
+
+## 快速开始（Linux）
+
+Linux 是首选开发/验证平台，CI 全部运行在 Ubuntu：
+
+```bash
+bash tools/setup_dev_linux.sh          # 安装依赖 + 构建 Agent/APK + 静态 CTS
+cd android && ./gradlew :app:assembleDebug
+```
+
+APK：`android/app/build/outputs/apk/debug/app-debug.apk`
+
+详细步骤、Android SDK、手柄/真机与 Windows 迁移检查清单见
+[Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md)。
 
 ## 目标
 

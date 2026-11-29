@@ -44,3 +44,7 @@ Thumbs.db
 *.db3
 reference/urc.secret
 dist/
+toolchain/
+.gradle-home/
+.android-home/
+android/build.log
