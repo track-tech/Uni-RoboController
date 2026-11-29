@@ -4,9 +4,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `app-mockup-v2.html` / `app-mockup-v2.png` | **当前版本（视觉方向 02）**：参考妙动 Mondo / Beni App 的浅色相机语言 |
+| `app-mockup-v2.html` / `app-mockup-v2.png` | 视觉方向 02：参考妙动 Mondo / Beni App 的浅色相机语言（竖屏） |
+| `app-mockup-v3-landscape.html` / `app-mockup-v3-landscape.png` | **视觉方向 03**：横屏 + 夹持手柄 + URDF 实时同步（当前重点） |
+| `app-mockup-v3-screen.png` | 横屏页面屏幕细节放大图（便于评审 UI 细节） |
 | `app-mockup.html` / `app-mockup.png` | 旧版（视觉方向 01，深色工业风），保留对比 |
-| `video-field.jpg` | v2 视频画面占位照片，来自 Unsplash（免费使用） |
+| `video-field.jpg` | v2/v3 视频画面占位照片，来自 Unsplash（免费使用） |
 
 ## v2 设计要点
 
@@ -23,6 +25,14 @@
 1. **连接**（左）：机器人主视觉、连接解锁、扫码/手动 IP、附近设备、最近连接。
 2. **驾驶**（中）：视频、跟踪框、录制、驾驶/模型切换、速度环、大圆盘、STOP、看门狗提示。
 3. **模型**（右）：URDF 视图、关节状态/限位、遥测、模型包校验。
+
+## 画面内容（v3 横屏手柄模式）
+
+1. **硬件形态**：手机横向夹入拉伸手柄，左右手柄提供物理摇杆/扳机/按键。
+2. **URDF 实时同步**：左侧大视窗显示 URDF 模型与关节骨架；`MODEL_STATE` 30 Hz 驱动，状态年龄/延迟可见。
+3. **右侧信息**：相机 PiP、实时关节列表、手柄连接状态。
+4. **底部键位**：L/R 摇杆、LT/RT、A/B/X/Y 的映射直接显示；Y 长按急停。
+5. **同步链路**：被控端 Agent → MODEL_STATE → joint_order_hash → App URDF 插值。
 
 ## 设计约束
 

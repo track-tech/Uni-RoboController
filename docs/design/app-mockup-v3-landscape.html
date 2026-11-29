@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Uni-RoboController · 横屏手柄模式视觉稿</title>
+<style>
+  :root{
+    --bg:#F2F1ED; --screen:#FBFAF7; --card:#FFFFFF; --soft:#EFEEE9;
+    --ink:#141414; --muted:#8C8B86; --line:#E4E2DC;
+    --orange:#FF5A1F; --red:#E8442E; --green:#25B36B;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:2560px;height:1440px;overflow:hidden;background:var(--bg);
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif;color:var(--ink)}
+  .stage{position:relative;width:2560px;height:1440px;overflow:hidden;background:
+    radial-gradient(900px 700px at 12% 12%,rgba(255,255,255,.92),transparent 60%),
+    radial-gradient(1000px 800px at 92% 8%,rgba(255,255,255,.85),transparent 55%),
+    linear-gradient(150deg,#F5F4F0 0%,#F1F0EB 60%,#EDECE6 100%);}
+  .grain{position:absolute;inset:0;opacity:.35;pointer-events:none;
+    background-image:radial-gradient(rgba(0,0,0,.045) .6px,transparent .6px);background-size:4px 4px}
+  .orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.5}
+  .o1{width:560px;height:560px;left:850px;top:30px;background:rgba(255,196,150,.32)}
+  .o2{width:620px;height:620px;left:60px;top:820px;background:rgba(210,225,240,.45)}
+
+  header{position:absolute;left:120px;top:62px;z-index:10}
+  .kicker{display:flex;align-items:center;gap:12px;font-size:14px;letter-spacing:.18em;color:#6E6D68;
+    font-weight:700;text-transform:uppercase}
+  .kicker .dot{width:9px;height:9px;border-radius:50%;background:var(--orange)}
+  .kicker .line{width:52px;height:1px;background:#C8C6BF}
+  h1{font-size:58px;line-height:1.08;letter-spacing:-.03em;font-weight:800;margin-top:16px}
+  h1 span{font-size:22px;font-weight:600;color:#8C8B86;letter-spacing:.02em;margin-left:14px}
+  .lead{margin-top:12px;font-size:19px;color:#6F6E68;letter-spacing:.01em}
+  .lead b{color:#141414;font-weight:700}
+  .hintline{position:absolute;right:120px;top:82px;text-align:right;font-size:12px;color:#8C8B86;line-height:1.9;z-index:10}
+  .hintline b{color:#2E2D2A}
+
+  .trajectory{position:absolute;inset:0;pointer-events:none;z-index:1}
+  .trajectory path{stroke:var(--orange);stroke-width:3;stroke-dasharray:10 14;fill:none;opacity:.55}
+
+  .rig{position:absolute;left:300px;top:245px;width:1960px;height:670px;z-index:5}
+  .rigshadow{position:absolute;left:110px;right:110px;bottom:20px;height:70px;border-radius:50%;
+    background:rgba(60,50,40,.18);filter:blur(30px);z-index:0}
+
+  /* ---------- controller ---------- */
+  .pad{position:absolute;top:28px;width:350px;height:620px;z-index:8;
+    background:linear-gradient(160deg,#2C2C2C 0%,#1B1B1B 38%,#101010 100%);
+    box-shadow:0 40px 70px rgba(20,16,12,.30),inset 0 2px 2px rgba(255,255,255,.10),inset 0 -10px 20px rgba(0,0,0,.4)}
+  .pad.left{left:0;border-radius:80px 26px 60px 84px}
+  .pad.right{right:0;border-radius:26px 80px 84px 60px}
+  .pad:before{content:"";position:absolute;inset:8px;border-radius:inherit;border:1px solid rgba(255,255,255,.05);pointer-events:none}
+  .pad .grip{position:absolute;bottom:-6px;width:250px;height:280px;background:linear-gradient(180deg,#242424,#0C0C0C);
+    box-shadow:inset 0 2px 2px rgba(255,255,255,.06),inset 0 -8px 20px rgba(0,0,0,.55);overflow:hidden}
+  .pad .grip:after{content:"";position:absolute;inset:14px;border-radius:inherit;
+    background-image:radial-gradient(rgba(255,255,255,.11) .7px,transparent .8px);background-size:7px 7px;opacity:.35}
+  .pad.left .grip{right:-2px;border-radius:70px 0 80px 80px;transform:rotate(2deg)}
+  .pad.right .grip{left:-2px;border-radius:0 70px 80px 80px;transform:rotate(-2deg)}
+  .pad .brand{position:absolute;bottom:22px;left:0;right:0;text-align:center;font-size:7px;letter-spacing:.22em;color:rgba(255,255,255,.28)}
+  .pad .btn{position:absolute;background:linear-gradient(180deg,#3B3B3B,#232323);border:1px solid rgba(255,255,255,.08);
+    color:#EDEDED;border-radius:50%;display:grid;place-items:center;font-size:9px;font-weight:800;
+    box-shadow:0 4px 8px rgba(0,0,0,.4),inset 0 1px 1px rgba(255,255,255,.14)}
+  .stickbase{position:absolute;width:112px;height:112px;border-radius:50%;
+    background:radial-gradient(circle at 40% 32%,#333,#151515 62%,#090909);
+    border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 3px 8px rgba(0,0,0,.6),0 3px 8px rgba(0,0,0,.25)}
+  .stickbase:before{content:"";position:absolute;inset:12px;border-radius:50%;border:1px dashed rgba(255,255,255,.06)}
+  .stickcap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:72px;height:72px;border-radius:50%;
+    background:radial-gradient(circle at 38% 28%,#5C5C5C,#2A2A2A 60%,#151515);
+    box-shadow:0 8px 14px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.2),0 0 0 1px rgba(255,255,255,.08)}
+  .stickcap:after{content:"";position:absolute;inset:9px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.10);background:radial-gradient(circle at 45% 35%,rgba(255,255,255,.08),transparent 55%)}
+  .stick.orange .stickcap{box-shadow:0 8px 14px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.2),0 0 0 2px rgba(255,90,31,.65),0 0 18px rgba(255,90,31,.18)}
+  .dpad{position:absolute;width:126px;height:126px;left:50%;transform:translateX(-50%)}
+  .dpad:before{content:"";position:absolute;left:43px;top:0;width:40px;height:126px;border-radius:12px;
+    background:linear-gradient(90deg,#181818,#2F2F2F,#161616);box-shadow:0 3px 7px rgba(0,0,0,.45)}
+  .dpad:after{content:"";position:absolute;top:43px;left:0;height:40px;width:126px;border-radius:12px;
+    background:linear-gradient(180deg,#181818,#2F2F2F,#161616);box-shadow:0 3px 7px rgba(0,0,0,.45)}
+  .dpad .mk{position:absolute;color:#9E9E9E;font-size:8px;z-index:2}
+  .dpad .up{left:50%;top:6px;transform:translateX(-50%)}.dpad .dn{bottom:6px;left:50%;transform:translateX(-50%)}
+  .dpad .lf{left:8px;top:50%;transform:translateY(-50%)}.dpad .rt{right:8px;top:50%;transform:translateY(-50%)}
+  .abxy{position:absolute;width:156px;height:156px;left:50%;transform:translateX(-50%)}
+  .abxy .btn{width:46px;height:46px}
+  .abxy .a{right:8px;top:55px;color:#FF8A6A}
+  .abxy .b{left:55px;bottom:8px;color:#FFD27A}
+  .abxy .x{left:55px;top:8px;color:#7CC7FF}
+  .abxy .y{left:8px;top:55px;color:#B9A6FF}
+  .shoulder{position:absolute;top:-16px;height:38px;width:150px;border-radius:16px 16px 10px 10px;
+    background:linear-gradient(180deg,#3A3A3A,#1B1B1B);border:1px solid rgba(255,255,255,.08);
+    box-shadow:0 6px 12px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.12);
+    display:flex;align-items:center;justify-content:space-between;padding:0 12px;font-size:8px;font-weight:800;color:#B9B9B9;letter-spacing:.08em}
+  .pad.left .shoulder{left:28px}
+  .pad.right .shoulder{right:28px}
+  .shoulder .lt{color:rgba(255,255,255,.5)}
+  .minibtn{width:26px;height:26px;border-radius:50%;background:#2A2A2A;border:1px solid rgba(255,255,255,.09);
+    display:grid;place-items:center;color:#A9A9A9;font-size:8px;position:absolute;box-shadow:inset 0 1px 1px rgba(255,255,255,.1)}
+
+  .phone{position:absolute;left:330px;top:0;width:1300px;height:650px;z-index:6;background:#0A0A0A;border-radius:44px;padding:13px;
+    box-shadow:0 55px 90px rgba(20,16,12,.32),0 12px 26px rgba(20,16,12,.2)}
+  .phone:after{content:"";position:absolute;inset:6px;border-radius:39px;border:1px solid rgba(255,255,255,.07);pointer-events:none}
+  .screen{position:relative;width:100%;height:100%;border-radius:33px;overflow:hidden;background:var(--screen)}
+  .notch{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:104px;height:20px;border-radius:12px;background:#0A0A0A;z-index:60}
+  .statusbar{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:11px;font-weight:700;color:#1A1A1A}
+  .statusbar .right{display:flex;align-items:center;gap:6px}
+  .sig{display:flex;align-items:flex-end;gap:2px;height:9px}.sig i{width:3px;border-radius:1px;background:#1A1A1A}
+  .sig i:nth-child(1){height:3px}.sig i:nth-child(2){height:5px}.sig i:nth-child(3){height:7px}.sig i:nth-child(4){height:9px;opacity:.25}
+  .batt{width:19px;height:9px;border-radius:3px;border:1.3px solid #1A1A1A;position:relative}
+  .batt:after{content:"";position:absolute;left:1.3px;top:1.3px;bottom:1.3px;width:11px;border-radius:1px;background:#1A1A1A}
+  .batt:before{content:"";position:absolute;right:-3px;top:2.5px;width:2px;height:4px;border-radius:1px;background:#1A1A1A}
+
+  .ui{padding:0 14px}
+  .topbar{height:52px;display:flex;align-items:center;gap:9px}
+  .rbtn{width:30px;height:30px;border-radius:50%;background:var(--soft);display:grid;place-items:center;color:#1A1A1A;flex:none}
+  .title{font-size:15px;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:7px}
+  .title small{font-size:9px;color:#1C7B4B;font-weight:700;display:flex;align-items:center;gap:4px}
+  .title small i{width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .syncpill{font-size:8px;font-weight:700;color:#1C7B4B;background:#E7F5EC;border-radius:999px;padding:5px 8px;display:flex;align-items:center;gap:4px}
+  .tabs{display:flex;background:#EFEEE9;border-radius:12px;padding:3px;margin-left:12px}
+  .tab{padding:7px 15px;border-radius:9px;font-size:9px;font-weight:700;color:#8C8B86}
+  .tab.on{background:#fff;color:#141414;box-shadow:0 3px 8px rgba(40,35,28,.08)}
+  .topright{margin-left:auto;display:flex;align-items:center;gap:6px}
+  .tpill{font-size:8px;font-weight:700;color:#4A4944;background:#F1F0EB;border-radius:8px;padding:6px 8px;display:flex;align-items:center;gap:5px}
+  .tpill.green{color:#1C7B4B;background:#E7F5EC}
+  .tpill.red{color:#C53A27;background:#FDECE8}
+  .rec{width:10px;height:10px;border-radius:50%;background:var(--red)}
+
+  .main{display:flex;gap:11px;height:424px;margin-top:2px}
+  .urdf{position:relative;flex:none;width:714px;border-radius:22px;overflow:hidden;background:
+    linear-gradient(180deg,#F8F7F3,#EFEEE8);border:1px solid #E6E4DE}
+  .urdf:before{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;background:
+    repeating-linear-gradient(90deg,rgba(120,115,105,.10) 0 1px,transparent 1px 34px),
+    repeating-linear-gradient(0deg,rgba(120,115,105,.08) 0 1px,transparent 1px 22px);
+    transform:perspective(260px) rotateX(58deg);transform-origin:bottom;opacity:.7}
+  .chip{position:absolute;z-index:4;font-size:8px;font-weight:700;color:#6E6D68;background:rgba(255,255,255,.88);
+    border:1px solid #E7E5DF;border-radius:7px;padding:5px 8px;display:flex;align-items:center;gap:4px}
+  .chip.tl{left:11px;top:10px}.chip.tr{right:11px;top:10px;color:#1C7B4B}
+  .chip.bl{left:11px;bottom:10px}.chip.br{right:11px;bottom:10px;color:#B4481F;background:#FFF1E9;border-color:#FFD9C6}
+  .chip i{width:5px;height:5px;border-radius:50%;background:currentColor}
+  .jcallout{position:absolute;z-index:5;font-size:7px;color:#5E5D58;background:rgba(255,255,255,.86);
+    border:1px solid #E7E5DF;border-radius:5px;padding:3px 5px;line-height:1.3;white-space:nowrap}
+  .jcallout b{color:#141414;font-size:7.5px}
+  .jcallout.warn{color:#B4481F;background:#FFF1E9;border-color:#FFD9C6}
+  .jcallout.warn b{color:#B4481F}
+
+  .rightcol{flex:1;display:flex;flex-direction:column;gap:10px}
+  .cam{position:relative;height:176px;border-radius:20px;overflow:hidden;background:#BBD6E6;border:1px solid #E6E4DE}
+  .cam .scene{position:absolute;inset:0;background:url('video-field.jpg') center 58%/cover no-repeat}
+  .cam .scene:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,8,.16),transparent 30%,rgba(10,12,8,.22))}
+  .feedrobot{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);z-index:2;filter:drop-shadow(0 7px 8px rgba(0,0,0,.38))}
+  .camtrack{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);width:104px;height:74px;border:1.3px solid rgba(255,255,255,.9);border-radius:6px;z-index:3}
+  .camtop{position:absolute;left:8px;right:8px;top:7px;display:flex;align-items:center;gap:5px;z-index:5}
+  .cchip{font-size:7px;font-weight:700;color:#fff;background:rgba(20,20,20,.34);border-radius:5px;padding:4px 6px;backdrop-filter:blur(5px)}
+  .cchip.green{background:#E7F5EC;color:#1C7B4B}
+  .camtop .right{margin-left:auto;display:flex;gap:4px;align-items:center}
+  .recdot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(232,68,46,.18)}
+  .cambot{position:absolute;left:8px;right:8px;bottom:7px;display:flex;align-items:center;gap:4px;z-index:5}
+  .cb{font-size:7px;font-weight:800;color:#fff;background:rgba(20,20,20,.40);border-radius:4px;padding:3px 5px;backdrop-filter:blur(4px)}
+
+  .jointcard{background:#fff;border:1px solid var(--line);border-radius:18px;padding:9px 11px;flex:1}
+  .jh{display:flex;align-items:center;font-size:9px;color:#8C8B86}
+  .jh b{font-size:10px;color:#141414;margin-right:5px}
+  .jh .sync{margin-left:auto;font-size:7px;color:#1C7B4B;font-weight:700;display:flex;align-items:center;gap:3px}
+  .jh .sync i{width:5px;height:5px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(37,179,107,.12)}
+  .jrow{display:flex;align-items:center;gap:7px;margin-top:6px}
+  .jrow .nm{width:58px;font-size:7.5px;font-weight:700;color:#2E2D2A}
+  .jrow .bar{flex:1;height:5px;border-radius:5px;background:#EFEEE9;overflow:hidden}
+  .jrow .bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#FFA36B,var(--orange))}
+  .jrow .val{width:48px;text-align:right;font-size:7.5px;font-weight:700;color:#2E2D2A;font-variant-numeric:tabular-nums}
+  .jrow.warn .nm,.jrow.warn .val{color:#B4481F}
+
+  .padcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px 11px;display:flex;align-items:center;gap:8px}
+  .padcard .pi{width:28px;height:28px;border-radius:9px;background:#F1F0EB;display:grid;place-items:center;color:#2E2D2A;flex:none}
+  .padcard .pn{font-size:9px;font-weight:800;color:#2E2D2A}
+  .padcard .ps{font-size:7px;color:#A3A19B;margin-top:2px}
+  .padcard .ok{margin-left:auto;font-size:7px;font-weight:700;color:#1C7B4B;background:#E7F5EC;border-radius:999px;padding:4px 6px;display:flex;align-items:center;gap:3px}
+  .padcard .ok i{width:4px;height:4px;border-radius:50%;background:var(--green)}
+
+  .mapbar{height:42px;margin-top:8px;background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;align-items:center;
+    padding:0 11px;gap:7px;font-size:8px;color:#6E6D68}
+  .mapbar .live{display:flex;align-items:center;gap:4px;font-size:7px;color:#1C7B4B;font-weight:700;margin-right:4px}
+  .mapbar .live i{width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .key{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:6px;
+    background:#141414;color:#fff;font-size:7px;font-weight:800;margin-right:3px}
+  .key.o{background:var(--orange)}
+  .key.g{background:#2E7D54}
+  .mapbar .sp{width:1px;height:14px;background:#EDEBE5;margin:0 2px}
+  .mapbar .right{margin-left:auto;display:flex;align-items:center;gap:4px;color:#B4481F;font-weight:700}
+
+  .homebar{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:110px;height:3px;border-radius:3px;background:#141414;opacity:.2;z-index:65}
+
+  /* sync banner */
+  .syncbar{position:absolute;left:300px;right:300px;top:938px;height:76px;z-index:9;
+    background:rgba(255,255,255,.72);border:1px solid rgba(228,226,220,.95);border-radius:19px;
+    display:flex;align-items:center;padding:0 20px;gap:10px;backdrop-filter:blur(8px)}
+  .syncbar .lb{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;color:#2E2D2A;letter-spacing:.02em}
+  .syncbar .lb i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(37,179,107,.12)}
+  .syncbar .node{display:flex;align-items:center;gap:7px;padding:8px 11px;border-radius:11px;background:#F4F3EE;border:1px solid #E7E5DE}
+  .syncbar .node b{font-size:9px;color:#2E2D2A}
+  .syncbar .node span{font-size:8px;color:#8C8B86}
+  .syncbar .ar{color:#C9C6BE;font-size:15px}
+  .syncbar .rt{margin-left:auto;text-align:right;font-size:9px;color:#1C7B4B;font-weight:700;line-height:1.5}
+  .syncbar .rt small{display:block;color:#A3A19B;font-size:8px;font-weight:500}
+
+  /* feature cards */
+  .features{position:absolute;left:300px;right:300px;top:1062px;display:flex;gap:20px;z-index:9}
+  .fcard{flex:1;background:rgba(255,255,255,.72);border:1px solid rgba(228,226,220,.9);border-radius:20px;
+    padding:18px 20px;display:flex;gap:14px;align-items:flex-start;backdrop-filter:blur(8px)}
+  .ficon{width:42px;height:42px;border-radius:13px;background:#FFF0E8;color:var(--orange);display:grid;place-items:center;flex:none}
+  .fcard:nth-child(2) .ficon{background:#EAF3FD;color:#2F6EB5}
+  .fcard:nth-child(3) .ficon{background:#E7F5EC;color:#1C7B4B}
+  .ft{font-size:16px;font-weight:800;letter-spacing:-.01em}
+  .fs{font-size:12px;line-height:1.75;color:#8C8B86;margin-top:5px}
+  .footer{position:absolute;left:120px;right:120px;bottom:38px;display:flex;align-items:center;z-index:10;font-size:11px;color:#A3A19B}
+  .footer b{color:#2E2D2A}
+  .footer .r{margin-left:auto;text-align:right;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="grain"></div><div class="orb o1"></div><div class="orb o2"></div>
+  <svg class="trajectory" viewBox="0 0 2560 1440" preserveAspectRatio="none">
+    <path d="M40 600 C 380 330, 700 330, 1000 470 S 1500 690, 1840 540 S 2250 260, 2520 330" style="opacity:.4"/>
+  </svg>
+
+  <header>
+    <div class="kicker"><span class="dot"></span><span class="line"></span>UNI-ROBOCONTROLLER · VISUAL DIRECTION 03</div>
+    <h1>横屏 · 夹持手柄模式 <span>Landscape / Clamp Gamepad</span></h1>
+    <div class="lead">手机夹入拉伸手柄，<b>URDF 模型跟随被控端关节实时同步</b>，物理摇杆/扳机接管操控。</div>
+  </header>
+  <div class="hintline">参考 Mondo Beni 的浅色相机语言<br><b>物理手柄在前，屏幕让位给模型与视频</b></div>
+
+  <div class="rig">
+    <div class="rigshadow"></div>
+
+    <!-- left controller -->
+    <div class="pad left">
+      <div class="grip"></div>
+      <div class="shoulder"><span>LB</span><span class="lt">LT</span></div>
+      <div class="stickbase stick orange" style="left:50%;top:178px;transform:translateX(-50%)"><div class="stickcap"></div></div>
+      <div class="dpad" style="top:340px">
+        <span class="mk up">▲</span><span class="mk dn">▼</span><span class="mk lf">◀</span><span class="mk rt">▶</span>
+      </div>
+      <div class="minibtn" style="left:52px;top:62px;font-size:7px">◉</div>
+      <div class="minibtn" style="right:52px;top:62px;font-size:7px">☰</div>
+      <div class="brand">URC · PRO CONTROLLER</div>
+    </div>
+
+    <!-- phone -->
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="statusbar"><span>13:26</span><span class="right"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span></div>
+        <div class="ui">
+          <div class="topbar">
+            <div class="rbtn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></div>
+            <div class="title">L4W4-036 <small><i></i>已连接</small></div>
+            <div class="syncpill">◉ URDF 同步</div>
+            <div class="tabs"><div class="tab on">驾驶</div><div class="tab">模型</div><div class="tab">地图</div></div>
+            <div class="topright">
+              <div class="tpill">◷ 18 ms</div>
+              <div class="tpill">86%</div>
+              <div class="tpill green">ARMED</div>
+              <div class="tpill red"><span class="rec"></span>REC 00:42</div>
+            </div>
+          </div>
+
+          <div class="main">
+            <div class="urdf">
+              <div class="chip tl"><i></i>URDF · model.glb · 16 joints</div>
+              <div class="chip tr">MODEL_STATE 30 Hz · 24 ms</div>
+              <svg width="640" height="380" viewBox="0 0 640 380" style="position:absolute;left:50%;top:48%;transform:translate(-50%,-50%)">
+                <defs>
+                  <linearGradient id="ubody" x1="120" y1="140" x2="520" y2="280" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E3DC"/></linearGradient>
+                  <linearGradient id="uleg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F4F2ED"/><stop offset="1" stop-color="#D4D0C7"/></linearGradient>
+                  <filter id="ushadow"><feGaussianBlur stdDeviation="10"/></filter>
+                </defs>
+                <ellipse cx="320" cy="336" rx="200" ry="12" fill="#A9A49A" opacity=".30" filter="url(#ushadow)"/>
+                <path d="M176 150h218c25 0 45 19 45 43v26c0 24-20 43-45 43H176c-25 0-45-19-45-43v-26c0-24 20-43 45-43z" fill="url(#ubody)" stroke="#D3CFC6"/>
+                <rect x="372" y="124" width="112" height="94" rx="38" fill="#FFFFFF" stroke="#D3CFC6"/>
+                <path d="M404 120l14-30 19 12 22-9-6 31" fill="#FF5A1F"/>
+                <circle cx="412" cy="166" r="20" fill="#161616"/><circle cx="412" cy="166" r="8" fill="#3B3B38"/><circle cx="406" cy="160" r="3.4" fill="#fff"/>
+                <circle cx="464" cy="166" r="20" fill="#161616"/><circle cx="464" cy="166" r="8" fill="#3B3B38"/><circle cx="458" cy="160" r="3.4" fill="#fff"/>
+                <rect x="426" y="192" width="24" height="7" rx="3.5" fill="#FF5A1F"/>
+                <g stroke="#FF5A1F" stroke-width="1" stroke-dasharray="4 4" opacity=".38">
+                  <path d="M320 196L178 252M320 196L226 254M320 196L398 254M320 196L446 252M320 196L428 166"/>
+                </g>
+                <path d="M178 252l-24 48" stroke="url(#uleg)" stroke-width="20" stroke-linecap="round"/>
+                <path d="M226 254l-6 46" stroke="url(#uleg)" stroke-width="20" stroke-linecap="round"/>
+                <path d="M398 254l6 46" stroke="url(#uleg)" stroke-width="20" stroke-linecap="round"/>
+                <path d="M446 252l24 48" stroke="url(#uleg)" stroke-width="20" stroke-linecap="round"/>
+                <circle cx="152" cy="302" r="13" fill="#20201E"/><circle cx="152" cy="302" r="5" fill="#55534E"/>
+                <circle cx="220" cy="302" r="13" fill="#20201E"/><circle cx="220" cy="302" r="5" fill="#55534E"/>
+                <circle cx="404" cy="302" r="13" fill="#20201E"/><circle cx="404" cy="302" r="5" fill="#55534E"/>
+                <circle cx="472" cy="302" r="13" fill="#20201E"/><circle cx="472" cy="302" r="5" fill="#55534E"/>
+                <g fill="#FF5A1F"><circle cx="178" cy="252" r="5"/><circle cx="226" cy="254" r="5"/><circle cx="398" cy="254" r="5"/><circle cx="446" cy="252" r="5"/></g>
+                <circle cx="178" cy="252" r="11" fill="none" stroke="#FF5A1F" stroke-width="1" opacity=".55"/>
+                <circle cx="398" cy="254" r="15" fill="none" stroke="#FF5A1F" stroke-width="1.4" opacity=".8"/>
+                <rect x="224" y="198" width="72" height="22" rx="11" fill="#F7F5F0" stroke="#E2DED6"/>
+                <circle cx="244" cy="209" r="4" fill="#FF5A1F"/><circle cx="262" cy="209" r="4" fill="#D9D6CF"/><circle cx="280" cy="209" r="4" fill="#D9D6CF"/>
+                <text x="138" y="220" fill="#8C8B86" font-size="9">FR</text><text x="214" y="236" fill="#8C8B86" font-size="9">FL</text>
+                <text x="396" y="236" fill="#8C8B86" font-size="9">RR</text><text x="466" y="220" fill="#8C8B86" font-size="9">RL</text>
+              </svg>
+              <div class="jcallout" style="left:34px;top:146px"><b>FL_hip</b> +0.12 rad</div>
+              <div class="jcallout warn" style="right:46px;top:120px"><b>FR_calf</b> +1.42 rad</div>
+              <div class="jcallout" style="right:52px;bottom:104px"><b>RL_hip</b> −0.05 rad</div>
+              <div class="chip bl"><i></i>● 实际关节 &nbsp; ○ 目标姿态</div>
+              <div class="chip br"><i></i>FR_calf 接近限位 1.42 / 1.50</div>
+            </div>
+
+            <div class="rightcol">
+              <div class="cam">
+                <div class="scene"></div>
+                <svg class="feedrobot" width="118" height="86" viewBox="0 0 180 128" fill="none">
+                  <ellipse cx="90" cy="116" rx="60" ry="6" fill="#1F2417" opacity=".38"/>
+                  <rect x="26" y="48" width="94" height="42" rx="20" fill="#FDFCF8" stroke="#D8D4CA"/>
+                  <rect x="98" y="34" width="58" height="50" rx="22" fill="#FDFCF8" stroke="#D8D4CA"/>
+                  <path d="M118 32l9-16 10 7 12-5-3 17" fill="#FF5A1F"/>
+                  <circle cx="119" cy="58" r="9.5" fill="#151515"/><circle cx="119" cy="58" r="4" fill="#3B3B38"/><circle cx="116" cy="55" r="1.8" fill="#fff"/>
+                  <circle cx="143" cy="58" r="9.5" fill="#151515"/><circle cx="143" cy="58" r="4" fill="#3B3B38"/><circle cx="140" cy="55" r="1.8" fill="#fff"/>
+                  <path d="M44 88l-7 20M62 89l-2 19M104 89l2 19M122 88l7 20" stroke="#EDEAE3" stroke-width="10" stroke-linecap="round"/>
+                  <circle cx="36" cy="110" r="6.5" fill="#1B1B19"/><circle cx="60" cy="110" r="6.5" fill="#1B1B19"/><circle cx="108" cy="110" r="6.5" fill="#1B1B19"/><circle cx="130" cy="110" r="6.5" fill="#1B1B19"/>
+                </svg>
+                <div class="camtrack"></div>
+                <div class="camtop"><span class="cchip">CAM 1080P</span><span class="cchip">TRACK 1.4 m</span><span class="right"><span class="cchip green">38 ms</span><span class="recdot"></span></span></div>
+                <div class="cambot"><span class="cb">AUTO</span><span class="cb">H.264</span><span class="cb">4h12m</span></div>
+              </div>
+
+              <div class="jointcard">
+                <div class="jh"><b>实时关节</b>16 DOF<span class="sync"><i></i>与 URDF 同步</span></div>
+                <div class="jrow"><span class="nm">FL_hip</span><div class="bar"><i style="width:46%"></i></div><span class="val">+0.12</span></div>
+                <div class="jrow"><span class="nm">FL_thigh</span><div class="bar"><i style="width:34%"></i></div><span class="val">−0.38</span></div>
+                <div class="jrow warn"><span class="nm">FR_calf</span><div class="bar"><i style="width:82%"></i></div><span class="val">+1.42</span></div>
+                <div class="jrow"><span class="nm">RL_hip</span><div class="bar"><i style="width:48%"></i></div><span class="val">−0.05</span></div>
+              </div>
+
+              <div class="padcard">
+                <div class="pi"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="10" rx="4"/><path d="M8 12h3M9.5 10.5v3M15.5 11h1.5M15.5 13.5h1.5"/></svg></div>
+                <div><div class="pn">XBOX 手柄已连接</div><div class="ps">左摇杆平移 · 右摇杆偏航 · 扳机云台</div></div>
+                <div class="ok"><i></i>低延迟</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mapbar">
+            <span class="live"><i></i>物理手柄</span>
+            <span><span class="key">L</span>平移</span><span class="sp"></span>
+            <span><span class="key">R</span>偏航</span><span class="sp"></span>
+            <span><span class="key">LT</span>云台↓</span><span><span class="key">RT</span>云台↑</span><span class="sp"></span>
+            <span><span class="key g">A</span>站立</span><span><span class="key g">B</span>趴下</span><span><span class="key g">X</span>策略</span><span class="sp"></span>
+            <span class="right"><span class="key o">Y</span>急停 · 长按 1s 复位</span>
+          </div>
+        </div>
+        <div class="homebar"></div>
+      </div>
+    </div>
+
+    <!-- right controller -->
+    <div class="pad right">
+      <div class="grip"></div>
+      <div class="shoulder"><span class="lt">RT</span><span>RB</span></div>
+      <div class="abxy">
+        <div class="btn y">Y</div><div class="btn b">B</div><div class="btn a">A</div><div class="btn x">X</div>
+      </div>
+      <div class="stickbase stick" style="left:50%;top:360px;transform:translateX(-50%)"><div class="stickcap"></div></div>
+      <div class="minibtn" style="left:52px;top:62px;font-size:7px">☰</div>
+      <div class="minibtn" style="right:52px;top:62px;font-size:7px">◉</div>
+      <div class="brand">URC · PRO CONTROLLER</div>
+    </div>
+  </div>
+
+  <div class="syncbar">
+    <div class="lb"><i></i>URDF 同步链路</div>
+    <div class="node"><b>被控端 Agent</b><span>16 关节</span></div>
+    <div class="ar">›</div>
+    <div class="node"><b>MODEL_STATE</b><span>30 Hz · protobuf</span></div>
+    <div class="ar">›</div>
+    <div class="node"><b>joint_order_hash</b><span>✓ 一致</span></div>
+    <div class="ar">›</div>
+    <div class="node"><b>App URDF</b><span>60 FPS 插值</span></div>
+    <div class="rt">端到端 24 ms<small>状态年龄 · 丢包 0.2%</small></div>
+  </div>
+
+  <div class="features">
+    <div class="fcard">
+      <div class="ficon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 11-2.34-5.66"/><path d="M20 4v5h-5"/><circle cx="12" cy="12" r="2.5"/></svg></div>
+      <div><div class="ft">URDF 实时同步</div><div class="fs">模型关节顺序来自被控端 capability，MODEL_STATE 30 Hz 驱动；延迟/状态年龄直接显示。</div></div>
+    </div>
+    <div class="fcard">
+      <div class="ficon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 12h4M9 10v4M16 11h2M16 14h2"/></svg></div>
+      <div><div class="ft">为夹持手柄而生</div><div class="fs">横屏无虚拟摇杆；物理摇杆/扳机映射直接显示在底部，手机只是屏幕和模型视窗。</div></div>
+    </div>
+    <div class="fcard">
+      <div class="ficon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.4 8.3-8 9-4.6-.7-8-4-8-9V7l8-4z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <div><div class="ft">安全不抢画面</div><div class="fs">急停用 Y 长按；看门狗/锁存/死手状态在顶部轻提示，不遮挡 URDF 与视频。</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div><b>Uni-RoboController</b> · Android v1 视觉稿 03 · 横屏 / 夹持手柄 / URDF 实时同步</div>
+    <div class="r">Light theme · Landscape · 2026</div>
+  </div>
+</div>
+</body>
+</html>
