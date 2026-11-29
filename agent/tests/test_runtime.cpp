@@ -1,7 +1,7 @@
 // Copyright (c) 2026-2027 zbc
 // AdapterRuntime 测试：隔离、心跳、safe_action 优先、generation、阻塞检测。
 #include <atomic>
-#include <cassert>
+#include <cstdlib>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -66,6 +66,13 @@ public:
     bool armed = false;
 };
 
+void check(bool cond, const char* what) {
+    if (!cond) {
+        std::fprintf(stderr, "runtime test failed: %s\n", what);
+        std::exit(1);
+    }
+}
+
 bool wait_for(const std::atomic<bool>& flag, int timeout_ms) {
     for (int i = 0; i < timeout_ms; ++i) {
         if (flag.load()) return true;
@@ -83,7 +90,7 @@ int main() {
     urc::AdapterConfig cfg;
     cfg.capability = "unused";
     std::string err;
-    assert(runtime.start(cfg, err));
+    check(runtime.start(cfg, err), "start");
 
     urc::AdapterCommand cmd;
     cmd.axes = {0.5f};
@@ -93,19 +100,20 @@ int main() {
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     auto gen = runtime.generation();
     runtime.safe(urc::SafeAction::kEstop);
-    assert(wait_for(raw->safe_seen, 1000));
-    assert(raw->last_action.load() == static_cast<int>(urc::SafeAction::kEstop));
-    assert(runtime.generation() == gen + 1);
+    check(wait_for(raw->safe_seen, 1000), "safe_seen");
+    check(raw->last_action.load() == static_cast<int>(urc::SafeAction::kEstop), "estop action");
+    check(runtime.generation() == gen + 1, "generation");
 
     // 适配器阻塞 200ms → 心跳超时，stall 可被 server 检测
     raw->block_next_ms = 200;
     runtime.submit(cmd);
-    assert(wait_for(raw->block_started, 1000));
+    check(wait_for(raw->block_started, 1000), "block_started");
     std::this_thread::sleep_for(std::chrono::milliseconds(80));
-    assert(runtime.stalled(50));
-    assert(wait_for(raw->block_finished, 1000));
+    check(runtime.stalled(50), "stalled");
+    check(wait_for(raw->block_finished, 1000), "block_finished");
 
     runtime.stop();
     std::puts("runtime tests ok");
     return 0;
 }
+

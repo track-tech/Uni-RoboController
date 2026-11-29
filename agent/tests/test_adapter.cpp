@@ -18,7 +18,9 @@ void test_sim_capability_and_command() {
     cfg.camera = true;
     auto adapter = urc::make_sim_adapter();
     std::string err;
-    assert(adapter->init(cfg, err));
+    const bool ok = adapter->init(cfg, err);
+    assert(ok);
+    if (!ok) return;
     const auto& cap = adapter->capability();
     assert(cap.joint_order.size() == 16);
     assert(cap.channels.size() == 4);
@@ -48,7 +50,9 @@ void test_sim_no_media_rejected_with_camera() {
     cfg.strict_media = true;
     auto adapter = urc::make_sim_adapter();
     std::string err;
-    assert(!adapter->init(cfg, err));
+    const bool ok = adapter->init(cfg, err);
+    assert(!ok);
+    if (ok) return;
 }
 
 }  // namespace
