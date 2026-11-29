@@ -59,5 +59,10 @@
 - Brief Rev.3.1 + docs 03/07/08/09/16/18 diff：commit `fdc3ebb`。
 - 4 份 Round 1/2/3 评审记录（本目录 `stage-S2-brief.md` 修订历史 + 任务板 task-21..34）。
 - 评审一致结论：P0=0、P1 关闭；最终安全/构建/测试/协议均“可 Gate”。
-- 实现与审计任务：task-36（实现，S2a/S2b）、task-37（独立审计）。
-- 静态检查：`check_links`、`check_caps`（6/6）、`pytest -m static` 通过（2026-11-29）。
+- 实现与审计任务：task-36（实现，S2a/S2b）、task-37（独立审计）、task-38（整改复审）。
+- 实现提交：`8397837`（S2）+ `fedf716`（审计整改）；审计见 [stage-S2-audit.md](stage-S2-audit.md) 与 [stage-S2-audit-response.md](stage-S2-audit-response.md)。
+- **执行偏差（已书面接受）**：S2a/S2b 未拆两次提交，合并为 `8397837`；等效证据为 S1 mock CTS/向量/30 min soak 基线 + 本次全量 CI/soak。后续阶段恢复分段提交要求。
+- CI 证据：
+  - run [46242342040](https://github.com/track-tech/Uni-RoboController/actions/runs/46242342040)：lint / vectors / cts / mock-integration / mock-asan / agent-x86_64 / reference-agent / agent-aarch64 全 success；reference-agent 含双目标 CTS、SIGTERM、Release hooks 负例、safe_action_timeout agent-only、5 min soak。
+  - run [46238015434](https://github.com/track-tech/Uni-RoboController/actions/runs/46238015434)：9/9 job success，含 30 min mock-soak。
+- 静态检查：`check_links`、`check_caps`（6/6）、`pytest -m static` 通过。
