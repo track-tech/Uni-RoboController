@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.urc.controller"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "com.urc.controller"

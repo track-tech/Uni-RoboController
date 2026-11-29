@@ -50,11 +50,10 @@ fun UrdfPanel(telemetry: RobotTelemetry, pad: GamepadState, modifier: Modifier =
             drawGrid()
             drawRobot(telemetry, pad)
         }
-        Row(
+        Box(
             Modifier
                 .fillMaxSize()
                 .padding(9.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(Modifier.align(Alignment.TopStart)) { DarkInfoChip("● URDF · model.glb · 16 joints") }
             Box(Modifier.align(Alignment.TopEnd)) { DarkInfoChip("MODEL_STATE 30 Hz · 24 ms", green = true) }
