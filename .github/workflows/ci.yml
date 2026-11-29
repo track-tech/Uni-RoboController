@@ -70,7 +70,7 @@ jobs:
           cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_WERROR=ON \
             -DURC_ENABLE_TEST_HOOKS=ON
           cmake --build agent/build -j
-          ctest --test-dir agent/build --output-on-failure
+          bash tools/run_ctest.sh agent/build
       - name: CTS dynamic (C++ mock)
         env:
           URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build/mock_robot
@@ -103,7 +103,7 @@ jobs:
           cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Debug -DURC_BUILD_APPS=ON -DURC_WERROR=ON \
             -DURC_ENABLE_TEST_HOOKS=ON
           cmake --build agent/build -j
-          ctest --test-dir agent/build --output-on-failure
+          bash tools/run_ctest.sh agent/build
       - name: Prepare secret/artifacts
         run: |
           mkdir -p artifacts
@@ -153,7 +153,7 @@ jobs:
             -DURC_ENABLE_TEST_HOOKS=ON \
             -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           cmake --build agent/build-asan -j
-          ctest --test-dir agent/build-asan --output-on-failure
+          bash tools/run_ctest.sh agent/build-asan
       - name: CTS with ASAN mock
         env:
           URC_CTS_SERVER_BIN: ${{ github.workspace }}/agent/build-asan/mock_robot
@@ -204,7 +204,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
       - run: cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON -DURC_ENABLE_TEST_HOOKS=ON
       - run: cmake --build agent/build -j
-      - run: ctest --test-dir agent/build --output-on-failure
+      - run: bash tools/run_ctest.sh agent/build
       - run: ./agent/build/mock_robot --help >/dev/null
       - run: ./agent/build/urc-reference-agent --help >/dev/null
 
@@ -222,7 +222,7 @@ jobs:
             bash -c "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y cmake g++ libssl-dev python3 && \
                      cmake -S agent -B agent/build-arm64 -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON && \
                      cmake --build agent/build-arm64 -j2 && \
-                     ctest --test-dir agent/build-arm64 --output-on-failure && \
+                     bash tools/run_ctest.sh agent/build-arm64 && \
                      ./agent/build-arm64/mock_robot --help >/dev/null && \
                      ./agent/build-arm64/urc-reference-agent --help >/dev/null && \
                      python3 tools/gen_arch_report.py --bin agent/build-arm64/urc_vectors \
@@ -234,3 +234,4 @@ jobs:
         with:
           name: arch-report
           path: artifacts/arch-report.json
+
