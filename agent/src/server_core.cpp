@@ -26,9 +26,31 @@ bool validate_model_state(const Capability& cap, const ModelStateView& state, st
         err = "joint count mismatch";
         return false;
     }
+    if (!state.joint_vel.empty() && state.joint_vel.size() != state.joint_pos.size()) {
+        err = "joint velocity count mismatch";
+        return false;
+    }
     for (float v : state.joint_pos) {
         if (!std::isfinite(v)) {
             err = "joint value is not finite";
+            return false;
+        }
+    }
+    for (float v : state.joint_vel) {
+        if (!std::isfinite(v)) {
+            err = "joint velocity is not finite";
+            return false;
+        }
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (!std::isfinite(state.root_pos[i])) {
+            err = "root position is not finite";
+            return false;
+        }
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!std::isfinite(state.root_quat[i])) {
+            err = "root quaternion is not finite";
             return false;
         }
     }
@@ -94,7 +116,7 @@ UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter
     if (!runtime_->start(adapter_cfg, error)) throw std::runtime_error("adapter init failed: " + error);
     cap_ = &runtime_->capability();
     auto meta = runtime_->model_meta();
-    if (!meta.joint_order.empty() && meta.joint_order != cap_->joint_order) {
+    if (meta.joint_order != cap_->joint_order) {
         throw std::runtime_error("adapter model_meta joint_order mismatch with capability");
     }
     if (!load_secret()) throw std::runtime_error("secret init failed");

@@ -16,8 +16,8 @@ src["name"] = "L4W4 Reference (no media)"
 src["streams"] = []
 src["description"] = "S2 参考 Agent 默认能力：仅控制/遥测/模型状态，不声明视频流"
 src.get("transport", {}).pop("web_port", None)
-src["map"] = {"capable": False}
-src.setdefault("plugins", {})["adapter"] = "sim"
+src.pop("map", None)
+src.pop("plugins", None)
 for key in ("url", "bundle_hash", "format"):
     src.get("model", {}).pop(key, None)
 (root / "protocol/examples/capability.reference_agent.json").write_text(

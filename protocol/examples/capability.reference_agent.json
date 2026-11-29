@@ -179,18 +179,11 @@
     }
   ],
   "streams": [],
-  "map": {
-    "capable": false
-  },
   "policies": [
     {
       "id": 0,
       "name": "default"
     }
   ],
-  "plugins": {
-    "adapter": "sim",
-    "version": "0.1"
-  },
   "description": "S2 参考 Agent 默认能力：仅控制/遥测/模型状态，不声明视频流"
 }

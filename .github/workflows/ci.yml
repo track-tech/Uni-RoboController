@@ -152,7 +152,6 @@ jobs:
             conformance/cts-agent-report.json
             artifacts/soak-agent.json
             artifacts/agent-soak-stats.json
-            reference/urc.secret
 
   mock-asan:
     runs-on: ubuntu-latest

@@ -24,9 +24,10 @@
 - SIGTERM：`UrcServer::run` 退出前 `safe(kZero)` + 20 ms 处理后再 `stop`；`check_sigterm.sh` 仍只验 rc/stats（记录）。
 - `fsm_state`：adapter stall/输出非法时置 3；`0x0006` 在清 bit5 前发送。
 - `check_cts_report`：重复 ID 检测；额外 P0 未强制（报告含 P1，避免误杀）。
-- reference capability：保留 `model.present=true`（M0 无 bundle 例外），已无 web_port/map/plugins 假声明。
-- CI 不再上传 `reference/urc.secret`（artifact 仅报告/soak/stats；需复核当前 workflow）。
-- external target 契约、reference Agent 进 ASAN、`apply_command` 1ms 预算：记录为 S2.1/后续 P2，不阻断 S2 关闭。
+- reference capability：已删除 `map`/`plugins`；保留 `model.present=true`（M0 无 bundle 例外）。
+- CI artifact 不再上传 `reference/urc.secret`。
+- 30 min soak 报告绑定 `855c5b9`（整改前同树基线）：作为纳管回归证据接受；`fedf716` 的 5 min reference soak + 8/8 CI 作为整改后证据。
+- external target 契约、reference Agent 进 ASAN、`apply_command` 1ms 预算、`root_pos/root_quat/joint_vel` isfinite、generation 陈旧命令负例：记录为 S2.1/后续 P2，不阻断 S2 关闭。
 
 ## 证据
 
