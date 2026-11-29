@@ -1,0 +1,14 @@
+{
+  "bind": "0.0.0.0",
+  "ctrl_port": 47800,
+  "discovery_port": 47810,
+  "web_port": 0,
+  "capability": "../protocol/examples/capability.reference_agent.json",
+  "secret_file": "urc.secret",
+  "adapter": "sim",
+  "camera": false,
+  "stats_file": "../artifacts/reference-stats.json",
+  "session_timeout_ms": 5000,
+  "watchdog_ms": 300,
+  "ctrl_ttl_ms": 200
+}

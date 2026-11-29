@@ -74,6 +74,9 @@ def main() -> int:
     parser.add_argument("--secret-file", default=os.path.join(tempfile.gettempdir(), "urc-soak.secret"))
     parser.add_argument("--stats-file", default=os.path.join(tempfile.gettempdir(), "urc-soak-stats.json"))
     parser.add_argument("--report", default="artifacts/soak-report.json")
+    parser.add_argument("--config", default=None, help="参考 Agent 配置文件（可选）")
+    parser.add_argument("--server-args", default="", help="传给服务端的额外参数（空格分隔）")
+    parser.add_argument("--no-inject", action="store_true", help="不注入故障（参考 Agent/生产构建）")
     args = parser.parse_args()
     if not args.bin and not args.ref:
         raise SystemExit("either --bin or --ref required")
@@ -82,9 +85,15 @@ def main() -> int:
     Path(args.secret_file).write_bytes(secret)
     cmd = [args.bin] if args.bin else [sys.executable, args.ref]
     cmd += ["--bind", "127.0.0.1", "--ctrl-port", str(ctrl), "--discovery-port", str(disc),
-            "--secret-file", args.secret_file, "--no-camera",
-            "--drop", str(args.drop), "--seed", str(args.seed),
-            "--stats-file", args.stats_file]
+            "--secret-file", args.secret_file, "--stats-file", args.stats_file]
+    if args.config:
+        cmd += ["--config", args.config]
+    if args.no_inject:
+        cmd += ["--no-camera"]
+    else:
+        cmd += ["--no-camera", "--drop", str(args.drop), "--seed", str(args.seed)]
+    if args.server_args:
+        cmd += args.server_args.split()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     if not wait_discovery(disc):
         proc.kill()

@@ -83,10 +83,10 @@
 | `role` | 0=controller，1=viewer |
 | `pair_state` | 0=unpaired，1=paired |
 | `fsm_state`（TELEM） | 0=disarmed/idle，1=armed，2=estop，3=fault |
-| `fault_flags`（TELEM） | bit0=watchdog，bit1=estop latched，bit2=state stale，bit3=controller lost，其余保留 |
+| `fault_flags`（TELEM） | bit0=watchdog，bit1=estop latched，bit2=state stale，bit3=controller lost，bit4=adapter_fault/stall，bit5=safe_action_pending，其余保留 |
 | capability `streams[].id` | 逻辑流编号（0,1,…），不是帧头 `stream`；帧头 VIDEO=2、DEPTH=3、MAP=4 |
 | `SESSION_CTRL.action` | 0=claim，1=release，2=request_viewer，3=arm，4=release_estop；其他值返回 ERROR 0x0301 |
-| `EVENT.code` | 0x0001=estop_acked，0x0002=watchdog，0x0003=armed，0x0004=session_expired，0x0005=estop_released |
+| `EVENT.code` | 0x0001=estop_acked（server 已锁存并将安全动作入队），0x0002=watchdog，0x0003=armed，0x0004=session_expired，0x0005=estop_released，0x0006=safe_action_timeout（安全动作 >100 ms 未完成，伴随 fault bit4/5） |
 | `ERROR.code` | 见 §9 |
 | `media_flags`（VIDEO） | bit0 IDR、bit1 SPS/PPS、bit2 帧结束、bit3 关键帧请求响应 |
 
@@ -163,6 +163,8 @@ App                                   Agent
   IPv6 链路部署时 `mtu` 必须降到 1184（见 02 §2 的 datagram 预算）。
 - `caps_hash = SHA-256(canonical_json)[0:4]`（小端 u32）；canonical JSON 为键排序、紧凑分隔符、UTF-8。
 - capability 中声明的 `streams`（分辨率/编码/帧率）必须与实际发送一致；不一致视为实现缺陷。
+- 控制-only Agent 可声明 `streams: []`（无媒体源）；App 显示“无视频源”，控制/遥测/模型状态正常。
+  S2 参考 Agent 默认即此模式，CTS 视频用例通过 `--camera` 切换到带 rgb 流的 capability。
 - capability JSON schema 见 [08-robot-abstraction.md](08-robot-abstraction.md) 与 §5 节示例。
 - capability 中 `model` 字段声明 URDF 模型包：`bundle_hash`、下载 `url`、`joint_order`、
   `joint_order_hash`、`base_link`、`root_frame`、`dof`（详见 [15-urdf-model.md](15-urdf-model.md)）。

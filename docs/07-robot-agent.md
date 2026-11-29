@@ -96,6 +96,10 @@ UDP 47800 → 解析/解密/校验 → 会话/角色检查 → 状态机检查
 
 ## 8. 配置（示例）
 
+> **M0/S2 参考 Agent** 使用 JSON：`reference/agent.json`（未知字段拒绝、`secret_file` 必填、
+> 相对路径按配置文件目录解析）。下文的 YAML 是 M1+ 生产 Agent 的示例格式，M0 不引入 yaml-cpp。
+> 参考 Agent 启动：`urc-reference-agent --config reference/agent.json [--check-config]`。
+
 ```yaml
 robot:
   id: "l4w4-036"
@@ -238,8 +242,8 @@ WantedBy=multi-user.target
 
 ## 13. 测试与故障注入钩子
 
-- M0 mock/参考 Agent 的故障注入为**运行期 CLI 参数**（`--drop/--hold-next-ms/--corrupt-aead/--stale-state`）；
-  编译期 `URC_FAULT_INJECT` 仅用于生产 Agent 测试构建（M2+），不替代运行期开关。
+- M0 mock/参考 Agent 的故障注入为**运行期 CLI 参数**（`--drop/--hold-next-ms/--corrupt-aead/--stale-state`），
+  且必须显式 `--test-hooks`；编译期 `URC_ENABLE_TEST_HOOKS` 只决定是否编译这些钩子（Debug/CI ON，Release 打包 OFF），不替代运行期开关。
 - `mock` 适配器 + `videotestsrc`/`fakesink` 可无硬件跑通全链路。
 - 单元测试：协议编解码、FEC、重组、仲裁、看门狗、地图量化、配置校验。
 - CI：x86 构建 + 单测；aarch64 交叉构建；容器内 `test-mode` 端到端。

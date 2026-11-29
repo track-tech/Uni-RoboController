@@ -151,10 +151,21 @@ python -m pytest conformance -m static -q
 # 动态组 A：CTS 自行启动 Python 参考服务端（默认）
 python -m pytest conformance -m dynamic -q
 
-# 动态组 B：CTS 自行启动 C++ mock（每个用例独立进程，支持注入参数）
-URC_CTS_MOCK_BIN=agent/build/mock_robot \
+# 动态组 B：CTS 自行启动 C++ mock（每个用例独立进程）
+URC_CTS_SERVER_BIN=agent/build/mock_robot \
+URC_CTS_TARGET_KIND=mock \
 URC_CTS_REQUIRE_EXTERNAL=1 \
+URC_CTS_REPORT=conformance/cts-mock-report.json \
 python -m pytest conformance -m dynamic -q
+python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-mock-report.json --expect-target mock
+
+# 动态组 B2：对参考 Agent 跑同一套 P0
+URC_CTS_SERVER_BIN=agent/build/urc-reference-agent \
+URC_CTS_TARGET_KIND=reference-agent \
+URC_CTS_REQUIRE_EXTERNAL=1 \
+URC_CTS_REPORT=conformance/cts-agent-report.json \
+python -m pytest conformance -m dynamic -q
+python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-agent-report.json --expect-target reference-agent
 
 # 动态组 C：连接已运行的外部 target（第三方实现；破坏性用例自动排除）
 URC_CTS_TARGET=192.168.1.20:47800 \
@@ -163,10 +174,16 @@ URC_CTS_REQUIRE_EXTERNAL=1 \
 python -m pytest conformance -m dynamic -q
 ```
 
-- `URC_CTS_REQUIRE_EXTERNAL=1`：缺少 target/mock 直接失败，不允许静默回退 Python ref。
-- `URC_CTS_MOCK_BIN` 模式按用例启动/停止 mock；注入用例通过 fixture 附加 `--hold-next-ms`/`--corrupt-aead` 等参数。
+- `URC_CTS_REQUIRE_EXTERNAL=1`：缺少 target/server 直接失败，不允许静默回退 Python ref。
+- `URC_CTS_SERVER_BIN`：通用被测二进制（mock / reference-agent）；`URC_CTS_MOCK_BIN` 兼容旧用法。
+- `URC_CTS_TARGET_KIND=mock|reference-agent|external`：SERVER_BIN 模式必填，用于报告 `target`；缺失/非法即失败。
+- 构建被测二进制时必须 `-DURC_ENABLE_TEST_HOOKS=ON`（Debug/CI）；Release 打包关闭 hooks，CTS 注入参数会被拒绝。
+- CTS 启动参数统一为：`--bind/--ctrl-port/--discovery-port/--capability/--secret-file/--stats-file
+  [--no-camera|--camera] --session-timeout-ms/--watchdog-ms/--ctrl-ttl-ms [--test-hooks]`；
+  `--test-hooks` 才允许 `--hold-next-ms/--stale-state/--drop/--corrupt-aead`，生产 Release 拒绝。
 - `cts-report.json` 由 conftest hook 生成（路径 `URC_CTS_REPORT` 可覆盖），CI 断言 P0 ID 集合、全 passed、skipped=0、xfail=0；
-  `target` 字段必须区分 `ref-server`/`mock`/外部 target，`duration_ms` 记录真实耗时。
+  `target` 字段必须区分 `ref-server`/`mock`/`reference-agent`/外部 target，`duration_ms` 记录真实耗时；
+  `check_cts_report.py --expect-target` 必须校验。
 - 跨架构 `arch-report.json` 由 `tools/gen_arch_report.py` 运行 `urc_vectors` 后生成（不得手写 passed）。
 - 安全组默认只读/短时；涉及运动的用例必须显式 `--allow-motion`（对 mock/台架），防误伤实机。
 

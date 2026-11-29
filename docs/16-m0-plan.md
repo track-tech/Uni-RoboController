@@ -112,12 +112,15 @@ mock_robot --bind 0.0.0.0 --ctrl-port 47800 --discovery-port 47810 \
 ### 4.2 最小参考 Agent（骨架，M0 只到“能连能控”）
 
 ```
-urc-reference-agent --config /etc/urc/agent.yaml [--no-camera]
+urc-reference-agent --config reference/agent.json [--check-config] [--camera]
 ```
 
 - 实现 Level 0–1（发现/配对/会话/控制/遥测/安全）+ 假 MODEL_STATE；
-- 单形态（mock 四足）适配器；速度/动作命令直接映射到内部模拟状态；
-- 视频（M1 接入 GStreamer 单相机）；M0 可只发测试图或 `--no-camera`；
+- 架构：共享 `UrcServer` + `IRobotAdapter`（`SimAdapter`）；协议/安全单点由 server 负责，
+  适配器不接触网络/会话，`safe_action` 由 server 驱动；
+- 单形态（示例四足）适配器；速度/动作命令映射到内部模拟状态；
+- 配置 JSON（`reference/agent.json`），`secret_file` 必填、未知字段拒绝、路径按配置目录解析；
+- 视频（M1 接入 GStreamer 单相机）；M0 默认 `camera=false`，CTS 用 `--camera` 测试图；
 - 提供 `reference/README.md` 说明“这是最小示例，不是生产 Agent”。
 
 ## 5. App 调试骨架（非产品 UI）
@@ -184,7 +187,7 @@ python tools/check_kmp_ready.py
 python -m pytest conformance -m static -q      # 报告写入 artifacts/cts-*.json
 
 # 1) 三端向量
-cmake -S agent -B agent/build -DURC_BUILD_APPS=ON && cmake --build agent/build -j
+cmake -S agent -B agent/build -DURC_BUILD_APPS=ON -DURC_ENABLE_TEST_HOOKS=ON && cmake --build agent/build -j
 ctest --test-dir agent/build --output-on-failure
 cmake -S agent -B agent/build-arm64 -DURC_BUILD_APPS=ON   # CI 用 QEMU arm64 容器
 cmake --build agent/build-arm64 -j
@@ -205,19 +208,27 @@ python tools/codec_ref/difftest.py --all
 # [ ] MODEL_STATE 30 Hz；joint_order_hash 匹配
 # [ ] --stale-state → 状态过期告警
 
-# 3) CTS 动态组（P0 矩阵，skipped=0）
-URC_CTS_MOCK_BIN=agent/build/mock_robot URC_CTS_REQUIRE_EXTERNAL=1 \
+# 3) CTS 动态组（P0 矩阵，skipped=0；mock + reference-agent 各一次）
+URC_CTS_SERVER_BIN=agent/build/mock_robot URC_CTS_TARGET_KIND=mock URC_CTS_REQUIRE_EXTERNAL=1 \
 URC_CTS_REPORT=conformance/cts-mock-report.json \
   python -m pytest conformance -m dynamic -q
-python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-mock-report.json
-# [ ] 18 §6.2 全部 P0 用例全绿；报告归档
+python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-mock-report.json --expect-target mock
+
+URC_CTS_SERVER_BIN=agent/build/urc-reference-agent URC_CTS_TARGET_KIND=reference-agent URC_CTS_REQUIRE_EXTERNAL=1 \
+URC_CTS_REPORT=conformance/cts-agent-report.json \
+  python -m pytest conformance -m dynamic -q
+python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-agent-report.json --expect-target reference-agent
+# [ ] 18 §6.2 全部 P0 用例全绿；两份报告归档
 
 # 4) 参考 Agent
-./agent/build/urc-reference-agent --config reference/agent.json --no-camera
-# [ ] App 可发现/配对/控制/看 TELEM；按 Ctrl+C 安全退出
+cd reference && python -c "import os; open('urc.secret','wb').write(os.urandom(32))" && chmod 600 urc.secret && cd ..
+./agent/build/urc-reference-agent --config reference/agent.json --check-config
+./agent/build/urc-reference-agent --config reference/agent.json
+# [ ] App 可发现/配对/控制/看 TELEM/模型；Ctrl+C 安全退出（exit 0）
+# [ ] 需要视频测试图时加 --camera（capability 切换到含 rgb 流版本）
 
 # 5) 故障注入 / 浸泡
-./agent/build/mock_robot ... --drop 30 --hold-next-ms 250 --corrupt-aead 10 --seed 1
+./agent/build/mock_robot ... --test-hooks --drop 30 --hold-next-ms 250 --corrupt-aead 10 --seed 1
 python tools/soak.py --bin agent/build/mock_robot --duration 1800 --rate 100 --drop 5 \
   --seed 1 --report artifacts/soak-report.json
 # [ ] 控制降级不误触发急停；重放/TTL/坏 AEAD 计数正确；30 min 无 RSS/fd 泄漏；SIGTERM 退出码 0

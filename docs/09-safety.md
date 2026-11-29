@@ -73,11 +73,16 @@ Disarmed → Armed → Moving → SafeStop(damping/zero) → Disarmed
 |---|---|---|
 | 控制帧 TTL | 200 ms | 丢弃迟到帧；不执行 |
 | 链路看门狗 | 300 ms | 零速；上报 |
+| 适配器 stall | 心跳 50 ms 未更新 | server 清零/锁存、fault bit4、disarm；adapter 恢复后必须重新 arm |
+| 安全动作超时 | 100 ms 未完成 | `EVENT 0x0006`、fault bit4/5；App 显示“安全动作未完成”，不得仅凭 ACK 认为已停 |
 | 安全态升级看门狗 | 1 s | 阻尼/安全动作；请求 GetDown |
 | 状态新鲜度（rl_sar 补丁） | 500 ms | 进入安全态（防止“盲走”） |
 | 策略推理看门狗 | 2×策略周期（如 100 ms） | 安全态；禁止自动恢复 |
 | 机器人固件看门狗 | 由厂商定义（L4W4 约 2 s，需实测） | 清力矩/下趴（最终软件兜底） |
 | 物理急停 | 硬线 | 断电/抱闸（最终防线） |
+
+- `EVENT 0x0001 estop_acked` 的语义是“server 已锁存急停并将 `safe_action(kEstop)` 入队”，
+  **不是“机器人已物理停止”**；App 必须结合 `fault_flags`/安全动作超时事件显示真实状态。
 
 **死手（hold-to-run）**：
 

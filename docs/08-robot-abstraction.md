@@ -146,26 +146,79 @@ struct Command {
 ## 5. 适配器接口（C++）
 
 ```cpp
+enum class SafeAction { kZero, kDamping, kGetDown, kEstop };
+
+struct AdapterCommand {       // UrcServer 已完成 range/mode/TTL 校验
+  uint32_t mode;
+  std::vector<float> axes;       // 物理值，顺序 = capability
+  uint16_t buttons;
+};
+
+struct TelemetryView {           // 适配器只填机器人侧
+  uint8_t battery_pct;
+  float x, y, yaw;
+  std::vector<float> joint_q, joint_dq, joint_tau;
+  std::string policy_name;
+  uint32_t inference_us, episode_len;
+};
+struct ModelStateView {
+  std::array<float,3> root_pos;
+  std::array<float,4> root_quat;
+  std::vector<float> joint_pos, joint_vel;
+  uint8_t frame_id, flags;       // bit2=root valid；无 target pose 时 bit0/1=0
+};
+struct ModelMeta {
+  std::string uri;               // 文件路径/内嵌资源
+  std::array<uint8_t,32> sha256;
+  std::vector<std::string> joint_order;
+};
+struct Health { bool ok; std::string detail; };
+
 class IRobotAdapter {
 public:
   virtual ~IRobotAdapter() = default;
-  virtual Capability capability() const = 0;
-  virtual bool init(const YAML::Node& cfg, Error* err) = 0;   // 启动自检
-  virtual void apply_command(const Command& cmd) = 0;          // 控制周期调用
-  virtual Telemetry telemetry() = 0;                           // 摘要状态
-  virtual ModelState model_state() = 0;                        // 关节/根位姿（驱动 URDF）
-  virtual ModelMeta model_meta() = 0;                          // 模型包来源/哈希/joint_order
-  virtual void safe_action(SafeAction action) = 0;             // zero/damping/get_down/estop
+  virtual AdapterConfig schema() const = 0;                 // JSON 配置字段/默认值
+  virtual bool init(const AdapterConfig& cfg, std::string& err) = 0;
+  virtual const Capability& capability() const = 0;         // canonical JSON + caps_hash + joint_order_hash
+  virtual void on_enter_armed() = 0;
+  virtual void on_disarm() = 0;
+  virtual void apply_command(const AdapterCommand& cmd) = 0; // 控制线程 100 Hz；不得阻塞 >1 ms
+  virtual void safe_action(SafeAction action) = 0;           // zero/damping/get_down/estop
   virtual void on_mode_change(uint32_t mode) = 0;
+  virtual TelemetryView telemetry() const = 0;
+  virtual ModelStateView model_state() const = 0;
+  virtual ModelMeta model_meta() const = 0;
+  virtual std::optional<VideoFrame> next_video() = 0;        // RGB888；可选
   virtual Health health() const = 0;
 };
 ```
+
+### 5.1 权威边界（冻结）
+
+| 数据/动作 | 权威方 | 规则 |
+|---|---|---|
+| `fsm_state`/`fault_flags`/`state_age_ms` | **UrcServer** | 由会话/arm/看门狗/estop 合成；adapter 不得覆盖 |
+| claim/arm/estop/watchdog/TTL/重放/限速 | **UrcServer** | adapter 不接触网络/会话 |
+| 关节顺序/数量 | `capability.joint_order` | server 校验 `model_state.joint_pos.size()` 必须相等，NaN/Inf → fault |
+| 关节值/根位姿 | adapter | 顺序必须等于 capability |
+| 安全动作 | server 调 `safe_action` | 看门狗/会话超时/disarm → zero/damping；ESTOP → estop；不支持→fault |
+| 视频 | adapter | RGB888 长度 = w*h*3；分辨率/fps 与 CAPS 一致，否则丢帧+fault |
+
+### 5.2 线程与失效隔离（S2 冻结）
+
+- `UrcServer` 网络/安全循环**不直接调用** adapter；独立 **AdapterRuntime** 控制线程：
+  最新命令信箱、状态快照、高优先级 `safe_action`、心跳、generation（safe_action 清信箱并丢弃旧命令）。
+- adapter 线程心跳 >50 ms 未更新 → server 置 fault bit4、disarm、记录 `adapter_stall`；
+  网络/ESTOP 处理不被 adapter 阻塞；`safe_action` 100 ms 未完成 → `EVENT 0x0006`、fault bit4/5。
+- 线程隔离不能抢占厂商 SDK 的阻塞调用；adapter 必须非阻塞；实机最终安全由机器人固件看门狗兜底。
+- adapter 崩溃不在进程级隔离（S2）；S2.1 评估独立进程/动态库 ABI。
 
 - `model_meta()` 由适配器声明 URDF 来源（路径/内嵌/预置包）；Agent 负责转换为模型包并对外提供。
 - `model_state()` 输出顺序必须等于 `capability.model.joint_order`（或 `capability.joints` 顺序）。
 
 适配器注册：静态注册表 + 配置文件 `adapter: <name>`；可选动态库插件（ABI 版本化）。
 适配器不得直接读网络；不得阻塞超过一个控制周期；内部线程需报告健康状态。
+M0/S2 使用 JSON `AdapterConfig`（nlohmann），M1+ 可提供 YAML 加载器。
 
 ## 6. 参考适配器
 
