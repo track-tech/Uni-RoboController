@@ -331,10 +331,12 @@ def test_watchdog_zero_and_requires_arm(server):
     assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
     stop_start = time.monotonic()
     _recv_event(client, EVT_WATCHDOG, timeout=2.0)
+    zero = _wait_telem(client, lambda t: abs(t.x) < 1e-6)
+    stop_elapsed = time.monotonic() - stop_start
     stats = _wait_stats(server, "watchdog", 1)
     assert stats.get("watchdog", 0) >= 1
-    assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
-    assert time.monotonic() - stop_start <= 0.5  # ≤400 ms 停（加调度余量）
+    assert abs(zero.x) < 1e-6
+    assert stop_elapsed <= 0.5  # ≤400 ms 停（加调度余量）
     client.send_ctrl([16384, 0, 0, 0])  # 未重新 arm，不得生效
     assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
     client.arm()
