@@ -43,3 +43,4 @@ Thumbs.db
 *.bag
 *.db3
 reference/urc.secret
+dist/
