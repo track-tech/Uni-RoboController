@@ -117,6 +117,15 @@ adb devices
 
 ## 7. 当前验证基线
 
+- **已在 Ubuntu 26.04 服务器（8C/14G，JDK 17，SDK 35，CMake 4.2/GCC 15）上完成迁移验证**：
+  - `bash tools/setup_dev_linux.sh --all` rc=0
+  - C++：`ctest` 5/5 passed
+  - Android：`app-debug.apk` 构建成功（约 9.7 MB）
+  - 静态 CTS：8 passed
+  - 动态 CTS：mock 17/17、reference-agent 17/17，两份 `--expect-target` 校验通过
 - Android Debug APK：本地 JDK 17 + SDK 35 + Gradle 8.10.2 构建成功；CI `android-build` success。
 - C++：Ubuntu CI 的 vectors / mock-integration / mock-asan / reference-agent / aarch64 均 success。
 - 视觉稿与 UI 规格：`docs/design/`。
+
+> 注：首次安装 Gradle 发行版可能较慢；可在目标机预置 `~/.gradle/wrapper/dists`，
+> 或使用镜像下载后解压（`gradle-8.10.2-bin.zip`）。Android SDK 的 `sdkmanager` 也需要稳定外网。
