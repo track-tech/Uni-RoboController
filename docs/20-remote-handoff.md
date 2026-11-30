@@ -131,3 +131,19 @@ cd android && ./gradlew :app:assembleDebug
 - 服务器 `./gradlew :app:assembleDebug` 成功，APK 约 9.4 MB；无 adb/模拟器，未做真机截图。
 - 远端无 GitHub 凭据，push 由本地主会话代推；提交已进入 `main`。
 - 下一阶段：接 mock Agent（发现/连接/TELEM/MODEL_STATE），再替换假数据。
+
+## 9. 远端工作区与推送（2026-11-30 补全）
+
+- 远端 DSH 已注册持久工作区：
+  - 路径：`/home/tracker/Uni-RoboController`
+  - 标题：`Uni-RoboController`
+  - 会话：`session-bd7d4e24-5582-41a4-8068-a8304ae442d9`（Web UI 可直接继续）
+- GitHub 推送已配置：
+  - 远端 `origin` 改为 `git@github.com:track-tech/Uni-RoboController.git`
+  - 使用 `~/.ssh/urc_deploy` 部署密钥（只授权本仓库）
+  - `git push --dry-run origin main` 验证通过
+- DSH workspace-write 沙箱下 Gradle/Android 需要写用户目录，已将缓存迁入工作区：
+  - `~/.gradle` → `Uni-RoboController/.gradle-home`（符号链接）
+  - `~/.android` → `Uni-RoboController/.android-home`（符号链接）
+  - 两目录已加入 `.gitignore`，不影响提交。
+- 远端会话内 `./gradlew :app:assembleDebug` 已验证成功，APK 更新时间 08:54。
