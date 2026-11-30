@@ -25,7 +25,8 @@
 18. [17-cross-platform.md](17-cross-platform.md) —— 客户端分级跨平台、共享内核与平台适配（v1.x/v2）。
 19. [18-protocol-implementation-guide.md](18-protocol-implementation-guide.md) —— **协议实现指南 + CTS**（机器人端实现者必读）。
 20. [19-dev-setup-linux.md](19-dev-setup-linux.md) —— **Linux 开发环境与迁移指南**（首选开发/验证平台）。
-21. [adr/](adr/) —— 架构决策记录。
+21. [20-remote-handoff.md](20-remote-handoff.md) —— 远端 DSH 开发交接说明（tracker-M9S）。
+22. [adr/](adr/) —— 架构决策记录。
 
 ## 补充文档
 
