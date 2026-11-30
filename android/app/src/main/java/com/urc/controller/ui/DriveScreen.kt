@@ -3,7 +3,6 @@ package com.urc.controller.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,11 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,22 +36,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.urc.controller.R
+import com.urc.controller.data.RobotProfile
 import com.urc.controller.data.RobotTelemetry
+import com.urc.controller.data.fakeRobotProfile
 import com.urc.controller.data.fakeTelemetry
 import com.urc.controller.input.GamepadState
-import kotlinx.coroutines.delay
 
 @Composable
-fun DriveScreen(pad: GamepadState) {
-    var tick by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = System.nanoTime()
-        while (true) {
-            tick = (System.nanoTime() - start) / 1_000_000_000f
-            delay(33)
-        }
-    }
+fun DriveScreen(pad: GamepadState, onBack: () -> Unit, onOpenModel: () -> Unit) {
+    val tick = rememberTicker()
     val telemetry = fakeTelemetry(tick, pad)
+    val profile = fakeRobotProfile
 
     Column(
         Modifier
@@ -66,7 +55,7 @@ fun DriveScreen(pad: GamepadState) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        TopBar(telemetry, pad)
+        TopBar(telemetry, pad, profile, onBack, onOpenModel)
         Row(
             Modifier
                 .weight(1f)
@@ -88,7 +77,7 @@ fun DriveScreen(pad: GamepadState) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CameraPanel(Modifier.weight(0.95f))
-                JointPanel(telemetry, Modifier.weight(0.95f))
+                JointPanel(telemetry, profile, Modifier.weight(0.95f))
                 PadCard(pad)
             }
         }
@@ -98,16 +87,22 @@ fun DriveScreen(pad: GamepadState) {
 }
 
 @Composable
-private fun TopBar(telemetry: RobotTelemetry, pad: GamepadState) {
+private fun TopBar(
+    telemetry: RobotTelemetry,
+    pad: GamepadState,
+    profile: RobotProfile,
+    onBack: () -> Unit,
+    onOpenModel: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .height(44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircleButton("‹")
+        CircleButton("‹", onClick = onBack)
         Spacer(Modifier.width(8.dp))
-        Text("L4W4-036", color = UrcInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        Text(profile.name, color = UrcInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.width(6.dp))
         Box(Modifier.size(5.dp).clip(CircleShape).background(if (pad.connected) UrcGreen else UrcMuted))
         Spacer(Modifier.width(4.dp))
@@ -115,7 +110,9 @@ private fun TopBar(telemetry: RobotTelemetry, pad: GamepadState) {
         Spacer(Modifier.width(8.dp))
         Pill("◉ URDF 同步", bg = UrcGreenSoft, fg = UrcGreenInk)
         Spacer(Modifier.width(12.dp))
-        Tabs()
+        UrcTabs(MainTab.Drive) { tab ->
+            if (tab == MainTab.Model) onOpenModel()
+        }
         Spacer(Modifier.weight(1f))
         Pill("◷ ${telemetry.linkMs} ms", bg = UrcSoft, fg = Color(0xFF4A4944))
         Spacer(Modifier.width(5.dp))
@@ -124,33 +121,6 @@ private fun TopBar(telemetry: RobotTelemetry, pad: GamepadState) {
         Pill("ARMED", bg = UrcGreenSoft, fg = UrcGreenInk)
         Spacer(Modifier.width(5.dp))
         Pill("● REC 00:${telemetry.recordSeconds}", bg = Color(0xFFFDECE8), fg = Color(0xFFC53A27))
-    }
-}
-
-@Composable
-private fun Tabs() {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(UrcSoft)
-            .padding(3.dp),
-    ) {
-        listOf("驾驶", "模型", "地图").forEachIndexed { index, label ->
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (index == 0) Color.White else Color.Transparent)
-                    .clickable { }
-                    .padding(horizontal = 13.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    label,
-                    color = if (index == 0) UrcInk else UrcMuted,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
     }
 }
 
@@ -214,7 +184,7 @@ private fun CameraPanel(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun JointPanel(telemetry: RobotTelemetry, modifier: Modifier = Modifier) {
+private fun JointPanel(telemetry: RobotTelemetry, profile: RobotProfile, modifier: Modifier = Modifier) {
     Surface(
         modifier
             .fillMaxWidth()
@@ -227,7 +197,7 @@ private fun JointPanel(telemetry: RobotTelemetry, modifier: Modifier = Modifier)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("实时关节", color = UrcInk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.width(5.dp))
-                Text("16 DOF", color = UrcMuted, fontSize = 8.sp)
+                Text("${profile.jointCount} DOF", color = UrcMuted, fontSize = 8.sp)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(5.dp).clip(CircleShape).background(UrcGreen))
                 Spacer(Modifier.width(3.dp))
@@ -356,42 +326,4 @@ private fun KeyCap(text: String, orange: Boolean = false) {
         Text(text, color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.ExtraBold)
     }
     Spacer(Modifier.width(3.dp))
-}
-
-@Composable
-private fun Pill(text: String, bg: Color, fg: Color) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .padding(horizontal = 7.dp, vertical = 5.dp),
-    ) {
-        Text(text, color = fg, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun DarkChip(text: String) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(Color.Black.copy(alpha = 0.38f))
-            .padding(horizontal = 5.dp, vertical = 3.dp),
-    ) {
-        Text(text, color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun CircleButton(text: String) {
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .background(UrcSoft)
-            .clickable { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = UrcInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    }
 }

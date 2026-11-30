@@ -32,12 +32,19 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.urc.controller.data.RobotProfile
 import com.urc.controller.data.RobotTelemetry
+import com.urc.controller.data.fakeRobotProfile
 import com.urc.controller.input.GamepadState
 import kotlin.math.sin
 
 @Composable
-fun UrdfPanel(telemetry: RobotTelemetry, pad: GamepadState, modifier: Modifier = Modifier) {
+fun UrdfPanel(
+    telemetry: RobotTelemetry,
+    pad: GamepadState,
+    modifier: Modifier = Modifier,
+    profile: RobotProfile = fakeRobotProfile,
+) {
     Box(
         modifier
             .clip(RoundedCornerShape(20.dp))
@@ -46,17 +53,18 @@ fun UrdfPanel(telemetry: RobotTelemetry, pad: GamepadState, modifier: Modifier =
             )
             .border(1.dp, UrcLine, RoundedCornerShape(20.dp)),
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawGrid()
-            drawRobot(telemetry, pad)
-        }
+        RobotCanvas(telemetry, pad, Modifier.fillMaxSize())
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(9.dp),
         ) {
-            Box(Modifier.align(Alignment.TopStart)) { DarkInfoChip("● URDF · model.glb · 16 joints") }
-            Box(Modifier.align(Alignment.TopEnd)) { DarkInfoChip("MODEL_STATE 30 Hz · 24 ms", green = true) }
+            Box(Modifier.align(Alignment.TopStart)) {
+                DarkInfoChip("● URDF · ${profile.modelFile} · ${profile.jointCount} joints")
+            }
+            Box(Modifier.align(Alignment.TopEnd)) {
+                DarkInfoChip("MODEL_STATE 30 Hz · ${profile.stateAgeMs} ms", green = true)
+            }
         }
         Row(
             Modifier
@@ -68,21 +76,48 @@ fun UrdfPanel(telemetry: RobotTelemetry, pad: GamepadState, modifier: Modifier =
             Spacer(Modifier.width(5.dp))
             LightChip("○ 目标姿态")
         }
-        Row(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .padding(9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+        val warnJoint = telemetry.joints.firstOrNull { it.nearLimit }
+        if (warnJoint != null) {
+            Row(
                 Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(UrcWarnSoft)
-                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                    .align(Alignment.BottomEnd)
+                    .padding(9.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("FR_calf 接近限位 1.42 / 1.50", color = Color(0xFFB4481F), fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(UrcWarnSoft)
+                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        "${warnJoint.name} 接近限位 ${fmt(warnJoint.value)} / ${fmt(warnJoint.maxRad)}",
+                        color = Color(0xFFB4481F),
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
+    }
+}
+
+/**
+ * 机器人 Canvas，可独立用于连接页主视觉或模型页大视窗。
+ * [anchorX] 控制机身水平锚点，[showLabels] 在连接页等小尺寸场景可关闭关节标注。
+ */
+@Composable
+fun RobotCanvas(
+    telemetry: RobotTelemetry,
+    pad: GamepadState,
+    modifier: Modifier = Modifier,
+    grid: Boolean = true,
+    anchorX: Float = 0.34f,
+    showLabels: Boolean = true,
+) {
+    Canvas(modifier) {
+        if (grid) drawGrid()
+        drawRobot(telemetry, pad, anchorX = anchorX, showLabels = showLabels)
     }
 }
 
@@ -100,14 +135,19 @@ private fun DrawScope.drawGrid() {
     }
 }
 
-private fun DrawScope.drawRobot(telemetry: RobotTelemetry, pad: GamepadState) {
+private fun DrawScope.drawRobot(
+    telemetry: RobotTelemetry,
+    pad: GamepadState,
+    anchorX: Float = 0.34f,
+    showLabels: Boolean = true,
+) {
     val w = size.width
     val h = size.height
     val ground = h * 0.78f
     val scale = minOf(w / 900f, h / 520f).coerceAtLeast(0.72f)
     val bodyW = 240f * scale
     val bodyH = 82f * scale
-    val bodyX = w * 0.34f - bodyW / 2f
+    val bodyX = w * anchorX - bodyW / 2f
     val bodyY = h * 0.47f
     val headW = 94f * scale
     val headH = 82f * scale
@@ -116,7 +156,7 @@ private fun DrawScope.drawRobot(telemetry: RobotTelemetry, pad: GamepadState) {
 
     val swing = telemetry.legSwing
     val pitch = (pad.leftY * 10f)
-    drawOvalShadow(w * 0.46f, ground + 8f, bodyW * 0.95f)
+    drawOvalShadow(bodyX + bodyW / 2f, ground + 8f, bodyW * 0.95f)
 
     // 后端（后腿）
     drawLegs(bodyX, bodyY, bodyH, ground, scale, swing, back = true)
@@ -174,17 +214,22 @@ private fun DrawScope.drawRobot(telemetry: RobotTelemetry, pad: GamepadState) {
     jointDots(bodyX, bodyY, bodyW, bodyH, scale, swing, telemetry, pitch)
 
     // 标签
-    val paint = Paint().apply {
-        isAntiAlias = true
-        color = android.graphics.Color.rgb(80, 79, 74)
-        textSize = 10.dp.toPx()
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    }
-    val warnPaint = Paint(paint).apply { color = android.graphics.Color.rgb(180, 72, 31) }
-    drawContext.canvas.nativeCanvas.apply {
-        drawText("FL_hip ${fmt(telemetry.joints[0].value)}", w * 0.15f, h * 0.38f, paint)
-        drawText("FR_calf +1.42", w * 0.80f, h * 0.31f, warnPaint)
-        drawText("RL_hip ${fmt(telemetry.joints[3].value)}", w * 0.80f, h * 0.68f, paint)
+    if (showLabels) {
+        val paint = Paint().apply {
+            isAntiAlias = true
+            color = android.graphics.Color.rgb(80, 79, 74)
+            textSize = 10.dp.toPx()
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val warnPaint = Paint(paint).apply { color = android.graphics.Color.rgb(180, 72, 31) }
+        val calf = telemetry.joints.getOrNull(2)
+        drawContext.canvas.nativeCanvas.apply {
+            drawText("FL_hip ${fmt(telemetry.joints[0].value)}", w * 0.15f, h * 0.38f, paint)
+            if (calf != null) {
+                drawText("${calf.name} ${fmt(calf.value)}", w * 0.80f, h * 0.31f, warnPaint)
+            }
+            drawText("RL_hip ${fmt(telemetry.joints[3].value)}", w * 0.80f, h * 0.68f, paint)
+        }
     }
 }
 

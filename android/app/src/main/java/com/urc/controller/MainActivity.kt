@@ -11,7 +11,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.urc.controller.input.GamepadState
-import com.urc.controller.ui.DriveScreen
+import com.urc.controller.ui.UrcApp
 import com.urc.controller.ui.UrcTheme
 
 class MainActivity : ComponentActivity() {
@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
         gamepad.refreshConnection()
         setContent {
             UrcTheme {
-                DriveScreen(gamepad)
+                UrcApp(gamepad)
             }
         }
     }
