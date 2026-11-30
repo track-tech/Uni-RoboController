@@ -121,3 +121,13 @@ cd android && ./gradlew :app:assembleDebug
 - 改动已提交并推送；
 - 报告说明假数据/真实联调的边界；
 - 不破坏现有 C++/CTS（无需改动 agent/conformance）。
+
+## 8. 交接执行结果（2026-11-30）
+
+远端 DSH 已完成本轮任务 A/B/C：
+
+- 新增 `UrcApp.kt`、`ConnectScreen.kt`、`ModelScreen.kt`、`Components.kt`；
+  改造 `DriveScreen`/`UrdfPanel`/`FakeRobot`/`MainActivity`，实现连接/驾驶/模型三页与返回键。
+- 服务器 `./gradlew :app:assembleDebug` 成功，APK 约 9.4 MB；无 adb/模拟器，未做真机截图。
+- 远端无 GitHub 凭据，push 由本地主会话代推；提交已进入 `main`。
+- 下一阶段：接 mock Agent（发现/连接/TELEM/MODEL_STATE），再替换假数据。
