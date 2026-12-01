@@ -2,7 +2,7 @@
 
 ## Unreleased — 2026-12-01（M20 viewer 基线）
 
-首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**仅在本地提交，尚未推送/未跑远端 CI。**
+首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**已推送 main，GitHub Actions 全绿。**
 
 ### Added
 
@@ -49,5 +49,7 @@
 - Python ref 的 token 次数改为原子扣减，新增并发单次 token CTS；模型 HTTP 用例仅对 mock/ref-server 运行。
 - reference-agent 跳过 mock-only 故障注入；会话超时 P0 用例改为等待服务端统计。
 - 已知限制：token 不按 viewer/controller 会话区分；release 默认仍内置资产；GLB 现有导出是静态烘焙；未跑 GitHub CI。
+
+远端 CI：run 46705642033 全部 job 通过。
 
 完整阶段记录：[2026-12-01-stage-log.md](docs/reports/2026-12-01-stage-log.md)。
