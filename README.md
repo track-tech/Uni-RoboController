@@ -12,7 +12,7 @@
 > [ADR-0014](docs/adr/0014-scope-app-protocol-cts.md)）：本项目交付
 > **Android App + 协议 + CTS + mock/最小参考 Agent**；机器人端生产实现由厂商/社区按协议完成。
 >
-> 当前进度、验证矩阵、提交建议：[阶段记录](docs/reports/2026-12-01-stage-log.md)；
+> 当前进度、验证矩阵、提交建议：[CHANGELOG](CHANGELOG.md)；[阶段记录](docs/reports/2026-12-01-stage-log.md)；
 > 模型分发安全边界：[安全审计](docs/reports/2026-12-01-security-audit.md)；
 > 干净构建结果：[Release Gate](docs/reports/2026-12-01-release-gate.md)。
 

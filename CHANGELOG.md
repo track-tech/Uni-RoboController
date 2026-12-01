@@ -1,0 +1,46 @@
+# Changelog
+
+## Unreleased — 2026-12-01（M20 viewer 基线）
+
+首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**仅在本地提交，尚未推送/未跑远端 CI。**
+
+### Added
+
+- `:core:protocol` Kotlin 协议内核与 UrcClient：HELLO/AUTH/CAPS、TELEM/MODEL/VIDEO、viewer 角色、多 viewer、PING、fail-closed。
+- M20_Piper URDF+STL viewer：27 links / 26 joints / 24 DOF / 422,384 面；MODEL_STATE 实时同步、根位姿、STALE/INVALID。
+- 模型包 `urdf+stl/v1`：`bundle.json`、bundle hash、capability 绑定。
+- 模型分发：HTTP(S) 下载、Bearer token（静态/自动、TTL、次数）、zip 安全限制、缓存/淘汰/进度/取消/重试。
+- Agent/mock：session 精确校验、CSPRNG、health、CTRL TTL、seq rekey、内置模型 HTTP(S)。
+- CTS：viewer/多 viewer、弱网重试、health、root pose、token TTL/单次、模型 HTTP 健壮性。
+- `tools/soak_viewers.py`：1 controller + 4 viewer soak。
+- 无内置资产构建：`-PexcludeM20Assets=true`，CI 校验 31/0 assets。
+
+### Changed
+
+- M20 资产移至 `android/app/src/bundled/assets`，`.gitattributes` 固定 `-text` 保护 bundle hash。
+- release 相对模型 URL 默认 HTTPS；debug 允许 `10.0.2.2` HTTP 并只信任测试证书。
+- Capability 新增可选 `model.token`。
+
+### Security
+
+- zip-slip/条目/解压总量限制；下载 ≤64 MB。
+- token 常数时间比较、无重定向、TTL/次数限制。
+- 模型服务 HTTPS（测试证书仅 debug）；release 无 cleartext/测试证书。
+- 详见 [安全审计](docs/reports/2026-12-01-security-audit.md)。
+
+### Fixed
+
+- CRLF 归一化导致 bundle hash 不一致。
+- 缓存/初始 assets 加载竞态。
+- TLS POST 未 drain body 导致 RST。
+- 无资产安装时错误浮层覆盖已加载缓存。
+- session timeout 用例在并行负载下的抖动。
+
+### Verification
+
+- C++ ctest 5/5；CTS mock 28 / ref 25+3；ASAN/UBSAN 28；Werror。
+- Kotlin 16 / App 25 tests；lint 0；debug/release 构建成功。
+- 干净 checkout：bundle hash、static 8、C++ ctest、fresh clone Gradle 构建通过。
+- 已知限制：token 不按 viewer/controller 会话区分；release 默认仍内置资产；GLB 现有导出是静态烘焙；未跑 GitHub CI。
+
+完整阶段记录：[2026-12-01-stage-log.md](docs/reports/2026-12-01-stage-log.md)。
