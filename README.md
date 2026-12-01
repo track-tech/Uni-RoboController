@@ -51,7 +51,7 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 - **状态可信**：STALE/INVALID 冻结/压暗，缺关节/base_link/hash 拒绝运动；
 - **模型分发**：`urdf+stl/v1` hash、HTTP(S)、Bearer token（TTL/次数）、zip 安全限制、缓存/淘汰/进度/取消；
 - **Agent**：session/CSPRNG/health/TTL、内置模型 HTTP(S) 服务；
-- **质量**：CTS P0 14/14；mock 28 / ref 25+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
+- **质量**：CTS P0 14/14；mock 29 / ref 26+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
 
 本地 release 打包：
 
