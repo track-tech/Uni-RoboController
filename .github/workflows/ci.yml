@@ -206,12 +206,30 @@ jobs:
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check model bundle hash
+        run: python tools/model_bundle.py --check
+      - name: Install C++ toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libssl-dev
+      - name: Build protocol vectors
+        run: |
+          cmake -S agent -B agent/build -DCMAKE_BUILD_TYPE=Release -DURC_BUILD_APPS=ON \
+            -DURC_ENABLE_TEST_HOOKS=ON -DURC_WERROR=ON
+          cmake --build agent/build -j
+      - name: Smoke model HTTP
+        run: python tools/test_model_http.py
+      - name: Smoke model HTTPS
+        run: python tools/test_model_http.py --tls-cert tools/model_tls/server.crt --tls-key tools/model_tls/server.key --token test-token
+      - name: Cross-implementation vectors (C++/Kotlin/Python)
+        run: python tools/codec_ref/difftest.py --all
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          ./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
             grep -E "e: | error:|FAILURE:|What went wrong|Caused by:" build.log | head -40 | while IFS= read -r line; do
@@ -244,6 +262,10 @@ jobs:
         run: |
           python tools/soak.py --bin agent/build/mock_robot --duration 1800 \
             --rate 100 --drop 5 --seed 1 --report artifacts/soak-report.json
+      - name: 1 controller + 4 viewer soak
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: python tools/soak_viewers.py --duration 30
       - if: always()
         uses: actions/upload-artifact@v4
         with:
