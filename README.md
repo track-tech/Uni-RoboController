@@ -53,6 +53,15 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 - **Agent**：session/CSPRNG/health/TTL、内置模型 HTTP(S) 服务；
 - **质量**：CTS P0 14/14；mock 28 / ref 25+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
 
+本地 release 打包：
+
+```bash
+./tools/build_release.sh --version 0.1.0-m20
+# 无内置资产：--no-assets
+```
+
+输出 `dist/release-<version>/`（APK 为 unsigned，需自行签名）。
+
 验证入口（一键）：
 
 ```bash
