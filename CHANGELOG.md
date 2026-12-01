@@ -38,7 +38,7 @@
 
 ### Verification
 
-- C++ ctest 5/5；CTS mock 29 / ref 26+3；ASAN/UBSAN 29；Werror。
+- C++ ctest 5/5；CTS mock 29 / ref 26+3；ASAN/UBSAN 29；120 s ASAN viewer soak；Werror。
 - Kotlin 16 / App 25 tests；lint 0；debug/release 构建成功。
 - CI android-build 构建并检查 release APK（31 assets）与无资产 release（0）；
 - 干净 checkout：bundle hash、static 8、C++ ctest、fresh clone Gradle 构建通过；
