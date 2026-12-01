@@ -62,6 +62,8 @@ bool ModelHttpServer::start(std::string& err) {
             err = "SSL_CTX_new failed";
             return false;
         }
+        SSL_CTX_set_min_proto_version(ssl_ctx_, TLS1_2_VERSION);
+        SSL_CTX_set_options(ssl_ctx_, SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION);
         if (SSL_CTX_use_certificate_chain_file(ssl_ctx_, cert_.c_str()) != 1 ||
             SSL_CTX_use_PrivateKey_file(ssl_ctx_, key_.c_str(), SSL_FILETYPE_PEM) != 1 ||
             SSL_CTX_check_private_key(ssl_ctx_) != 1) {

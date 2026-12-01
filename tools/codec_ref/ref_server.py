@@ -893,6 +893,10 @@ class ReferenceServer:
                 raise SystemExit("TLS requires both --tls-cert and --tls-key")
             if self.args.tls_cert:
                 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
+                context.options |= ssl.OP_NO_COMPRESSION
+                if hasattr(ssl, "OP_NO_RENEGOTIATION"):
+                    context.options |= ssl.OP_NO_RENEGOTIATION
                 context.load_cert_chain(self.args.tls_cert, self.args.tls_key)
                 model_server = TLSModelServer(
                     (self.args.bind, self.args.web_port), ModelHandler, context)

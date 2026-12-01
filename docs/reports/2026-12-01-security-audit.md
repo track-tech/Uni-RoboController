@@ -41,7 +41,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 
 ### 2.3 TLS / Android 网络
 
-- C++/Python 模型服务支持 `--tls-cert/--tls-key`；
+- C++/Python 模型服务支持 `--tls-cert/--tls-key`；最低 TLS 1.2，禁用压缩/重协商；
 - debug `network_security_config` 仅对 `10.0.2.2` 信任测试证书，同域允许 HTTP；
 - release APK 检查：
   - 无 `usesCleartextTraffic`；
