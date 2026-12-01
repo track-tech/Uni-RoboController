@@ -61,6 +61,7 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 ```
 
 输出 `dist/release-<version>/`（APK 为 unsigned，需自行签名）。
+签名脚本：`tools/sign_release.sh`（密钥用环境变量传入，不入库）。
 
 验证入口（一键）：
 
