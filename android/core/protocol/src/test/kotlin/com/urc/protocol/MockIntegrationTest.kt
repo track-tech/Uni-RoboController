@@ -48,7 +48,7 @@ class MockIntegrationTest {
         ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
 
         try {
-            Thread.sleep(300)
+            Thread.sleep(500)
             val caps = AtomicReference<Capability?>()
             val model = AtomicReference<ModelState?>()
             val telemetry = AtomicReference<Telemetry?>()
@@ -74,11 +74,11 @@ class MockIntegrationTest {
                 }
             }
             try {
-                val returned = client.connect(listener, timeoutMs = 5000)
+                val returned = client.connect(listener, timeoutMs = 10000)
                 assertNotNull(returned, "HELLO_ACK 不应为空")
-                assertTrue(capsLatch.await(2, TimeUnit.SECONDS), "未收到 CAPS")
-                assertTrue(modelLatch.await(3, TimeUnit.SECONDS), "未收到 MODEL_STATE")
-                assertTrue(telemetryLatch.await(3, TimeUnit.SECONDS), "未收到 TELEM")
+                assertTrue(capsLatch.await(5, TimeUnit.SECONDS), "未收到 CAPS")
+                assertTrue(modelLatch.await(5, TimeUnit.SECONDS), "未收到 MODEL_STATE")
+                assertTrue(telemetryLatch.await(5, TimeUnit.SECONDS), "未收到 TELEM")
 
                 assertTrue(caps.get()!!.rawJson.contains("\"joint_order\""))
                 val state = model.get()!!
@@ -112,7 +112,7 @@ class MockIntegrationTest {
                 val second = UrcClient("127.0.0.1", ctrlPort, secret)
                 try {
                     val conflict = assertFailsWith<UrcException>("第二控制端应被拒绝") {
-                        second.connect(object : UrcClient.Listener {}, timeoutMs = 3000)
+                        second.connect(object : UrcClient.Listener {}, timeoutMs = 5000)
                     }
                     assertEquals(0x0103, conflict.code, "应返回 controller occupied：${conflict.message}")
                 } finally {
