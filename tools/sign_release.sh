@@ -20,8 +20,16 @@ done
 : "${URC_KEY_PASS:?set URC_KEY_PASS}"
 OUT="${OUT:-${APK%.apk}-signed.apk}"
 
-APKSIGNER="${APKSIGNER:-$(ls /home/tracker/android-sdk/build-tools/*/apksigner 2>/dev/null | tail -1)}"
-[[ -n "$APKSIGNER" && -x "$APKSIGNER" ]] || { echo "apksigner not found"; exit 1; }
+if [[ -z "${APKSIGNER:-}" ]]; then
+  SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  if [[ -n "$SDK" && -d "$SDK/build-tools" ]]; then
+    APKSIGNER="$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -1)"
+  fi
+fi
+if [[ -z "${APKSIGNER:-}" ]]; then
+  APKSIGNER="$(command -v apksigner || true)"
+fi
+[[ -n "$APKSIGNER" && -x "$APKSIGNER" ]] || { echo "apksigner not found (set APKSIGNER or ANDROID_HOME)"; exit 1; }
 
 "$APKSIGNER" sign --ks "$URC_KEYSTORE" --ks-key-alias "$URC_KEY_ALIAS" \
   --ks-pass "pass:$URC_STORE_PASS" --key-pass "pass:$URC_KEY_PASS" \
