@@ -131,6 +131,9 @@ App                                   Agent
   AUTH（AUTH_OK 后不接受重复/重放 AUTH）；失败计数 per-来源。
 - HELLO 前不允许发送任何控制消息；未认证的 CTRL 丢弃并计数。
 - `claim` 只授予控制权，**不等于 arm**；必须再发 `SESSION_CTRL(arm)` 才能接受 CTRL。
+- viewer：HELLO `role=1` → AUTH → `SESSION_CTRL(request_viewer)` → CAPS + TELEM/MODEL/VIDEO；
+  不 claim、不接收 CTRL/ESTOP；EVENT 会广播给 viewer，viewer FEEDBACK 被接受并计数；参考实现支持最多 4 个 viewer
+  （`--max-viewers`），与 controller 并存。
 - `HELLO_ACK` 的 `video_port/depth_port/map_port` 在 v1 单端口模式下置 0（表示复用 ctrl 端口）；
   `ports` 允许 Agent 使用非默认端口。
 - `caps_hash = SHA-256(canonical_json)[0:4]`（canonical 见 §4.4）；App 收到 CAPS 后校验并缓存。
@@ -167,7 +170,8 @@ App                                   Agent
   S2 参考 Agent 默认即此模式，CTS 视频用例通过 `--camera` 切换到带 rgb 流的 capability。
 - capability JSON schema 见 [08-robot-abstraction.md](08-robot-abstraction.md) 与 §5 节示例。
 - capability 中 `model` 字段声明 URDF 模型包：`bundle_hash`、下载 `url`、`joint_order`、
-  `joint_order_hash`、`base_link`、`root_frame`、`dof`（详见 [15-urdf-model.md](15-urdf-model.md)）。
+  `joint_order_hash`、`base_link`、`root_frame`、`dof`、可选 `token`
+  （详见 [15-urdf-model.md](15-urdf-model.md)）。
   模型包通过 HTTP 下载，不走实时通道。
 - Agent 在配置变更后发送新的 CAPS（flags bit1 标记 update），App 需重新拉取并确认。
 
@@ -368,6 +372,8 @@ message Telemetry {
 
 - `seq` **每方向全局单调**，u32 回绕：接收端按方向维护一个“回绕窗口”比较（RFC 1982）。
   同一方向的所有流共享 seq，禁止“每流独立 seq”（否则 nonce=dir||seq 会在不同流复用）。
+- **禁止使用回绕后的 seq**：达到 `0xF0000000` 时 Agent 发 EVENT 0x0004（`seq rekey required`）
+  并重置会话；客户端在发送侧达到阈值即拒绝发送并要求重连；详见 ADR 0015。
 - 控制帧 TTL：接收端以**本地接收时刻**记时；若排队/处理延迟超过 200 ms 则丢弃（不比较发送端时钟）；
   发送端 `ts_us` 仅用于延迟统计/对齐。
 - 视频帧过期：`now - frame_ts_us > 150 ms` 丢弃（渲染最新帧）。

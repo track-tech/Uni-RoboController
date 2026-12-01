@@ -6,10 +6,15 @@
 
 > 仓库：<https://github.com/track-tech/Uni-RoboController>
 >
-> 状态：**S1/S2 完成 + Android MVP（2026-11-30）**。已交付协议/CTS/mock/参考 Agent、
-> 横屏 Compose 驾驶页 MVP（假数据）。范围按 B 方案（见
+> 状态：**S1/S2 完成 + Android M20 viewer（2026-12-01）**。已交付协议/CTS/mock/参考 Agent、
+> 横屏 Compose 驾驶页、M20_Piper 真实 URDF+STL 实时同步、viewer 只读/多会话、
+> 模型包 hash/HTTP(S)/token/缓存。范围按 B 方案（见
 > [ADR-0014](docs/adr/0014-scope-app-protocol-cts.md)）：本项目交付
 > **Android App + 协议 + CTS + mock/最小参考 Agent**；机器人端生产实现由厂商/社区按协议完成。
+>
+> 当前进度、验证矩阵、提交建议：[阶段记录](docs/reports/2026-12-01-stage-log.md)；
+> 模型分发安全边界：[安全审计](docs/reports/2026-12-01-security-audit.md)；
+> 干净构建结果：[Release Gate](docs/reports/2026-12-01-release-gate.md)。
 
 ## 快速开始（Linux）
 
@@ -22,8 +27,44 @@ cd android && ./gradlew :app:assembleDebug
 
 APK：`android/app/build/outputs/apk/debug/app-debug.apk`
 
+M20 viewer 联调（mock 内置模型 HTTP）：
+
+```bash
+python tools/model_bundle.py --zip dist/m20_piper.zip
+agent/build/mock_robot --bind 0.0.0.0 --ctrl-port 47800 --discovery-port 47810 \
+  --web-port 47880 --model-zip dist/m20_piper.zip \
+  --capability protocol/examples/capability.m20_piper.json \
+  --secret-file /path/to/mock.secret
+
+adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
+  --es host 10.0.2.2 --ei port 47800 --es secret <64位hex>
+```
+
 详细步骤、Android SDK、手柄/真机与 Windows 迁移检查清单见
-[Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md)。
+[Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md) 与
+[android/README.md](android/README.md)。
+
+## 当前能力（2026-12-01）
+
+- **协议内核**：`:core:protocol`，83 向量、fail-closed、viewer/多 viewer、seq rekey、握手重试；
+- **M20 viewer**：27 links / 26 joints / 24 DOF / 422,384 面，MODEL_STATE 实时同步；
+- **状态可信**：STALE/INVALID 冻结/压暗，缺关节/base_link/hash 拒绝运动；
+- **模型分发**：`urdf+stl/v1` hash、HTTP(S)、Bearer token（TTL/次数）、zip 安全限制、缓存/淘汰/进度/取消；
+- **Agent**：session/CSPRNG/health/TTL、内置模型 HTTP(S) 服务；
+- **质量**：CTS P0 14/14；mock 28 / ref 25+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
+
+验证入口：
+
+```bash
+cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug
+ctest --test-dir agent/build --output-on-failure
+python -m pytest conformance -m static -q
+python tools/test_model_http.py
+python tools/soak_viewers.py --duration 30
+```
+
+模型格式/安全决策见 [ADR 0016](docs/adr/0016-model-bundle-hash.md)、
+[ADR 0017](docs/adr/0017-model-download-auth.md)。
 
 ## 目标
 
@@ -81,7 +122,7 @@ Uni-RoboController/
 ├── docs/            # 设计文档与 ADR
 ├── protocol/        # 协议规范、schema、示例 capability、测试向量
 ├── conformance/     # CTS（静态 + 动态，Python/pytest）
-├── android/         # Android App（v1）
+├── android/         # Android App（v1）+ core/protocol
 ├── agent/           # liburc_protocol + mock + 最小参考 Agent（示例）
 ├── tools/           # codec_ref / urdf_bundle / packet_viewer / latency_test
 └── examples/        # 端到端示例配置

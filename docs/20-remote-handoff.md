@@ -2,6 +2,9 @@
 
 > 本文件用于把当前开发上下文交接给服务器上的 DSH。**先读本文件，再读设计文档与代码。**
 > 项目仓库：`/home/tracker/Uni-RoboController`（服务器），GitHub：`track-tech/Uni-RoboController`。
+>
+> **2026-12-01 更新**：M20 viewer、协议内核、viewer 多会话、模型包 hash/HTTP 已推进；
+> 当前进度、验证矩阵与提交建议见 [reports/2026-12-01-stage-log.md](reports/2026-12-01-stage-log.md)。
 
 ## 1. 产品定义（一句话）
 

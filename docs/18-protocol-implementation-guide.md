@@ -63,6 +63,12 @@ Level 4 增强档：深度/点云/地图/关节命令（按需，1–4 周）
 - **看门狗 300 ms → 零速**；**E-stop 锁存**；复位两步：`release_estop` 只清锁存，`arm` 重新使能；
   `ESTOP(reason=0)` 不清锁存；**仲裁优先级：硬件急停 > RC > 网络 > 自主**。
 - 能力协商：`CAPS` 哈希、`client_caps` 降级、`joint_order_hash` 校验；不一致时拒绝运动渲染/关节命令。
+- seq 达到 `0xF0000000`：Agent 发 EVENT 0x0004 并重置会话；客户端拒绝继续发送（ADR 0015）。
+- HELLO/AUTH/CAPS 均需支持 UDP 丢包重试；重复请求必须幂等，不能误判为攻击或重复控制者。
+- CAPS/claim 幂等：同一 controller 会话重复 claim（或 viewer 重复 request_viewer）应重发 CAPS，
+  供客户端在 UDP 丢包时重试。
+- 适配器 `Health.ok=false`：清 arm、锁存 E-stop、执行 `kDamping`；TELEM `fault_flags` bit4 + EVENT `0x0007`；
+  健康恢复后仍需两步复位，且健康故障期间 `arm` 返回 0x0302。
 - M0 mock 仅支持 rgb888 capability（否则拒绝启动）；非 rgb888 形态的 H.264/FEC 在 M2 实现。
 
 ### 4.2 视频
@@ -186,6 +192,12 @@ python -m pytest conformance -m dynamic -q
   `check_cts_report.py --expect-target` 必须校验。
 - 跨架构 `arch-report.json` 由 `tools/gen_arch_report.py` 运行 `urc_vectors` 后生成（不得手写 passed）。
 - 安全组默认只读/短时；涉及运动的用例必须显式 `--allow-motion`（对 mock/台架），防误伤实机。
+  - 外部 target（`URC_CTS_TARGET`）：未传 `--allow-motion` 时，带 `motion` marker 的用例会被 **skip**；
+    报告保留这些 ID 且 `skipped>0`，`check_cts_report.py` 会失败，这是 fail-closed 的预期结果。
+  - mock / `ref-server` 不受此限制（CI 与本地回归仍跑完整 P0）。
+  - 只读用例使用 `connect(arm=False)`，仍会 claim 单控制席；App 已改用 viewer 角色
+    （HELLO role=1），不占 controller 席位。CTS 的 viewer 用例同时验证两者并存。
+  - `--seed` 只影响故障注入 RNG，不影响 secret / session_id / robot_nonce（三者使用 CSPRNG）。
 
 ### 6.4 通过标准
 

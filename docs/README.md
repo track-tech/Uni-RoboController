@@ -33,6 +33,9 @@
 - [protocol-compat.md](protocol-compat.md) —— 协议版本兼容矩阵与校验方式。
 - [third-party.md](third-party.md) —— 第三方代码/依赖清单与许可证。
 - [compat/rl_sar.md](compat/rl_sar.md) —— rl_sar 基线、补丁版本与已知差异。
+- [reports/2026-12-01-stage-log.md](reports/2026-12-01-stage-log.md) —— 2026-12-01 阶段记录（进度/验证/风险/提交建议）。
+- [reports/2026-12-01-security-audit.md](reports/2026-12-01-security-audit.md) —— 模型分发/鉴权安全审计与残余风险。
+- [reports/2026-12-01-release-gate.md](reports/2026-12-01-release-gate.md) —— 干净构建 Release Gate（构建/CTS/ASAN/模型分发）。
 - [../protocol/README.md](../protocol/README.md) —— 协议定义、示例 capability、测试向量规划。
 
 ## 文档约定
