@@ -765,3 +765,40 @@ def test_model_token_single_use(make_server, tmp_path):
         urllib.request.urlopen(req, timeout=2)
     assert exc.value.code == 401
     client.close()
+
+
+@pytest.mark.cts_id("CTS-M-04")
+def test_model_token_single_use_concurrent(make_server, tmp_path):
+    """uses=1 时两个并发请求只能有一个 200。"""
+    if os.environ.get("URC_CTS_TARGET"):
+        pytest.skip("model HTTP is a local mock/ref feature")
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    web_port = probe.getsockname()[1]
+    probe.close()
+    zip_path = tmp_path / "model.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+    server = make_server([
+        "--model-zip", str(zip_path), "--model-token-auto",
+        "--model-token-uses", "1", "--web-port", str(web_port),
+    ])
+    client = _client(server)
+    client.connect(arm=False)
+    token = client.caps["model"]["token"]
+    url = f"http://127.0.0.1:{web_port}/api/v1/model/m20_piper.zip"
+
+    def fetch() -> int:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                response.read()
+                return response.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(pool.map(lambda _: fetch(), range(2)))
+    assert codes == [200, 401], codes
+    client.close()

@@ -253,7 +253,7 @@
 
 - `--model-token-uses N`：token 可下载次数，-1 不限；
 - `N=1` 即单次票据语义；首次 200、第二次 401；
-- C++/Python ref 均支持；CTS `CTS-M-03` 覆盖；
+- C++/Python ref 均支持；`CTS-M-03` 覆盖串行，`CTS-M-04` 覆盖并发下只成功一次；
 - token 仍不按 viewer/controller 会话区分。
 
 ### 2.31 下载瞬时失败重试

@@ -37,7 +37,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 - 缺失/错误 `Authorization` → 401；
 - token 比较：C++ `CRYPTO_memcmp`、Python `hmac.compare_digest`；
 - 下载禁用自动重定向，避免 token 被转发；
-- CTS `CTS-M-02` 验证 TTL 200→401 与 `caps_hash` 一致。
+- CTS `CTS-M-02` 验证 TTL 200→401 与 `caps_hash` 一致；`CTS-M-04` 验证并发单次 token 只成功一次。
 
 ### 2.3 TLS / Android 网络
 

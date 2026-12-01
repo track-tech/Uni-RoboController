@@ -53,8 +53,8 @@ python -m pytest conformance -m dynamic -q   # Python ref
 
 | target | 结果 |
 |---|---|
-| C++ mock | **28 passed，P0 14/14** |
-| Python ref | **25 passed + 3 skipped** |
+| C++ mock | **29 passed，P0 14/14** |
+| Python ref | **26 passed + 3 skipped** |
 | ASAN/UBSAN mock（全量 28） | **28 passed，无泄漏/UB** |
 | ASAN 多 viewer soak | 30 s，1 controller + 4 viewers，通过 |
 | Python ref soak | 15 s，通过 |

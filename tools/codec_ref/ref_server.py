@@ -71,16 +71,19 @@ class ModelHandler(BaseHTTPRequestHandler):
     uses_lock = threading.Lock()
 
     def do_GET(self) -> None:  # noqa: N802
-        with self.uses_lock:
-            exhausted = type(self).uses == 0
-        if self.token and (
-            exhausted or
-            (self.expires_at and time.monotonic() > self.expires_at) or
-            not hmac.compare_digest(
-                self.headers.get("Authorization", ""), f"Bearer {self.token}")
-        ):
-            self.send_error(401)
-            return
+        if self.token:
+            with self.uses_lock:
+                if type(self).uses == 0:
+                    self.send_error(401)
+                    return
+                if (self.expires_at and time.monotonic() > self.expires_at) or not hmac.compare_digest(
+                    self.headers.get("Authorization", ""), f"Bearer {self.token}"
+                ):
+                    self.send_error(401)
+                    return
+                if type(self).uses > 0:
+                    # 在发送前原子扣减，保证单次 token 在并发下只成功一次。
+                    type(self).uses -= 1
         if self.path != self.route:
             self.send_error(404)
             return
@@ -91,10 +94,6 @@ class ModelHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
-        if self.token:
-            with self.uses_lock:
-                if type(self).uses > 0:
-                    type(self).uses -= 1
 
     def do_POST(self) -> None:  # noqa: N802
         try:
