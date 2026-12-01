@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "UniRoboController"
 include(":app")
+include(":core:protocol")

@@ -65,6 +65,9 @@
         "url": {
           "type": "string"
         },
+        "token": {
+          "type": "string"
+        },
         "joint_order": {
           "type": "array",
           "items": {

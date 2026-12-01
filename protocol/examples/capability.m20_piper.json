@@ -1,0 +1,332 @@
+{
+  "schema": "urc-capability/v1",
+  "robot_id": "m20-piper",
+  "name": "M20_Piper",
+  "form": "mobile_manipulator",
+  "vendor": "DeepRobotics",
+  "model": {
+    "present": true,
+    "bundle_hash": "sha256:06b8aa63ed566c25afe695e7ab9cdbaaaa97fff1bbb6f0849d04d6413adb8898",
+    "format": "urdf+stl/v1",
+    "url": "/api/v1/model/m20_piper.zip",
+    "joint_order": [
+      "fl_hipx_joint",
+      "fl_hipy_joint",
+      "fl_knee_joint",
+      "fl_wheel_joint",
+      "fr_hipx_joint",
+      "fr_hipy_joint",
+      "fr_knee_joint",
+      "fr_wheel_joint",
+      "hl_hipx_joint",
+      "hl_hipy_joint",
+      "hl_knee_joint",
+      "hl_wheel_joint",
+      "hr_hipx_joint",
+      "hr_hipy_joint",
+      "hr_knee_joint",
+      "hr_wheel_joint",
+      "joint1",
+      "joint2",
+      "joint3",
+      "joint4",
+      "joint5",
+      "joint6",
+      "joint7",
+      "joint8"
+    ],
+    "joint_order_hash": 137560707,
+    "base_link": "base_link",
+    "root_frame": "odom",
+    "dof": 24,
+    "token": ""
+  },
+  "frames": {
+    "odom": "odom",
+    "map": "map",
+    "base": "base_link"
+  },
+  "transport": {
+    "ctrl_port": 47800,
+    "video_port": 0,
+    "depth_port": 0,
+    "map_port": 0,
+    "web_port": 47880
+  },
+  "rates": {
+    "control_hz": 100,
+    "servo_hz": 200,
+    "policy_hz": 50,
+    "telemetry_hz": 20
+  },
+  "control": {
+    "modes": [
+      {
+        "id": 0,
+        "name": "velocity",
+        "interface": "velocity",
+        "channels": [
+          {
+            "id": "body.linear_x",
+            "range": [
+              -1.5,
+              1.5
+            ],
+            "deadband": 0.05,
+            "scale": 2.0
+          },
+          {
+            "id": "body.linear_y",
+            "range": [
+              -1.0,
+              1.0
+            ],
+            "deadband": 0.05
+          },
+          {
+            "id": "body.angular_z",
+            "range": [
+              -2.0,
+              2.0
+            ],
+            "deadband": 0.05
+          },
+          {
+            "id": "body.height",
+            "range": [
+              -0.15,
+              0.1
+            ],
+            "deadband": 0.02
+          }
+        ],
+        "deadman": true
+      }
+    ],
+    "actions": [
+      {
+        "id": "action.get_up",
+        "label": "站立",
+        "risk": "medium",
+        "hold_ms": 500
+      },
+      {
+        "id": "action.get_down",
+        "label": "趴下",
+        "risk": "medium"
+      },
+      {
+        "id": "action.passive",
+        "label": "被动",
+        "risk": "low"
+      },
+      {
+        "id": "action.estop",
+        "label": "急停",
+        "risk": "high",
+        "latched": true
+      }
+    ]
+  },
+  "limits": {
+    "max_linear_speed": 1.5,
+    "max_lateral_speed": 1.0,
+    "max_angular_speed": 2.0,
+    "max_accel": 1.0,
+    "max_yaw_accel": 2.0,
+    "torque": [
+      76.4,
+      76.4,
+      76.4,
+      21.6,
+      76.4,
+      76.4,
+      76.4,
+      21.6,
+      76.4,
+      76.4,
+      76.4,
+      21.6,
+      76.4,
+      76.4,
+      76.4,
+      21.6,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      100.0,
+      10.0,
+      10.0
+    ],
+    "joint_ranges": [
+      [
+        -0.436,
+        0.611
+      ],
+      [
+        -2.583,
+        2.286
+      ],
+      [
+        -2.792,
+        2.809
+      ],
+      [
+        -6.2832,
+        6.2832
+      ],
+      [
+        -0.611,
+        0.436
+      ],
+      [
+        -2.583,
+        2.286
+      ],
+      [
+        -2.792,
+        2.809
+      ],
+      [
+        -6.2832,
+        6.2832
+      ],
+      [
+        -0.436,
+        0.611
+      ],
+      [
+        -2.286,
+        2.583
+      ],
+      [
+        -2.809,
+        2.792
+      ],
+      [
+        -6.2832,
+        6.2832
+      ],
+      [
+        -0.611,
+        0.436
+      ],
+      [
+        -2.286,
+        2.583
+      ],
+      [
+        -2.809,
+        2.792
+      ],
+      [
+        -6.2832,
+        6.2832
+      ],
+      [
+        -2.618,
+        2.618
+      ],
+      [
+        0.0,
+        3.14
+      ],
+      [
+        -2.967,
+        0.0
+      ],
+      [
+        -1.745,
+        1.745
+      ],
+      [
+        -1.22,
+        1.22
+      ],
+      [
+        -2.0944,
+        2.0944
+      ],
+      [
+        0.0,
+        0.035
+      ],
+      [
+        -0.035,
+        0.0
+      ]
+    ]
+  },
+  "timeouts": {
+    "command_ttl_ms": 200,
+    "watchdog_ms": 300,
+    "state_stale_ms": 500
+  },
+  "safety": {
+    "physical_estop": true,
+    "rc_priority": true,
+    "safe_state": "damping",
+    "actions": {
+      "zero": "safe.zero",
+      "damping": "safe.damping",
+      "get_down": "action.get_down"
+    }
+  },
+  "telemetry": [
+    {
+      "id": "fsm_state"
+    },
+    {
+      "id": "battery"
+    },
+    {
+      "id": "joint_q"
+    },
+    {
+      "id": "joint_dq"
+    },
+    {
+      "id": "imu"
+    },
+    {
+      "id": "queue_depth"
+    },
+    {
+      "id": "faults"
+    }
+  ],
+  "streams": [
+    {
+      "id": 0,
+      "kind": "rgb",
+      "codecs": [
+        "rgb888"
+      ],
+      "res": [
+        160,
+        120
+      ],
+      "fps": [
+        10
+      ]
+    }
+  ],
+  "map": {
+    "capable": true,
+    "voxel": 0.05,
+    "tile": 4.0,
+    "occupancy": true
+  },
+  "policies": [
+    {
+      "id": 0,
+      "name": "default"
+    }
+  ],
+  "plugins": {
+    "adapter": "mock",
+    "version": "0.1"
+  }
+}
