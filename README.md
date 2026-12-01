@@ -53,7 +53,13 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 - **Agent**：session/CSPRNG/health/TTL、内置模型 HTTP(S) 服务；
 - **质量**：CTS P0 14/14；mock 28 / ref 25+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
 
-验证入口：
+验证入口（一键）：
+
+```bash
+./tools/release_check.sh
+```
+
+分项：
 
 ```bash
 cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug

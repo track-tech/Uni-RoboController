@@ -41,6 +41,7 @@
 - C++ ctest 5/5；CTS mock 28 / ref 25+3；ASAN/UBSAN 28；Werror。
 - Kotlin 16 / App 25 tests；lint 0；debug/release 构建成功。
 - 干净 checkout：bundle hash、static 8、C++ ctest、fresh clone Gradle 构建通过。
+- `tools/release_check.sh` 一键复现构建/CTS/模型分发检查。
 - 已知限制：token 不按 viewer/controller 会话区分；release 默认仍内置资产；GLB 现有导出是静态烘焙；未跑 GitHub CI。
 
 完整阶段记录：[2026-12-01-stage-log.md](docs/reports/2026-12-01-stage-log.md)。
