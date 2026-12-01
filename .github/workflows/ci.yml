@@ -237,6 +237,13 @@ jobs:
             done
           fi
           exit "$rc"
+      - name: 检查默认 APK 内置模型资产
+        run: python3 tools/check_apk_assets.py --apk android/app/build/outputs/apk/debug/app-debug.apk --expect present
+      - name: 构建无内置模型 APK
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleDebug -PexcludeM20Assets=true --no-daemon
+          python3 ../tools/check_apk_assets.py --apk app/build/outputs/apk/debug/app-debug.apk --expect absent
       - if: always()
         uses: actions/upload-artifact@v4
         with:
