@@ -130,7 +130,7 @@ jobs:
           URC_CTS_TARGET_KIND: reference-agent
           URC_CTS_REQUIRE_EXTERNAL: "1"
           URC_CTS_REPORT: conformance/cts-agent-report.json
-        run: python -m pytest conformance -m dynamic -q --tb=short
+        run: python -m pytest conformance -m "dynamic and not model_http" -q --tb=short
       - name: Check report
         run: python tools/check_cts_report.py --suite dynamic --dynamic conformance/cts-agent-report.json --expect-target reference-agent
       - name: Agent-only hooks (safe_action_timeout 0x0006)
@@ -223,7 +223,16 @@ jobs:
       - name: Smoke model HTTPS
         run: python tools/test_model_http.py --tls-cert tools/model_tls/server.crt --tls-key tools/model_tls/server.key --token test-token
       - name: Cross-implementation vectors (C++/Kotlin/Python)
-        run: python tools/codec_ref/difftest.py --all
+        run: |
+          set +e
+          python tools/codec_ref/difftest.py --all 2>&1 | tee /tmp/difftest.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            cp /tmp/difftest.log android/difftest.log
+            grep -E "FAILED|error:|e: |tests? completed|BUILD FAILED" /tmp/difftest.log | head -30 | \
+              while IFS= read -r line; do echo "::error::difftest: $line"; done
+          fi
+          exit "$rc"
       - name: Build debug APK
         working-directory: android
         run: |
@@ -263,7 +272,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: urc-android-build-log
-          path: android/build.log
+          path: |
+            android/build.log
+            android/difftest.log
 
   mock-soak:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[soak]'))

@@ -719,6 +719,7 @@ def test_stale_state_injection(make_server):
 
 
 @pytest.mark.cts_id("CTS-M-02")
+@pytest.mark.model_http
 def test_model_token_auto_ttl(make_server, tmp_path):
     """CAPS 注入随机 token；TTL 前 200，过期后 401。"""
     kind = os.environ.get("URC_CTS_TARGET_KIND", "ref-server")
@@ -752,6 +753,7 @@ def test_model_token_auto_ttl(make_server, tmp_path):
 
 
 @pytest.mark.cts_id("CTS-M-03")
+@pytest.mark.model_http
 def test_model_token_single_use(make_server, tmp_path):
     """--model-token-uses 1：首次下载 200，第二次 401。"""
     kind = os.environ.get("URC_CTS_TARGET_KIND", "ref-server")
@@ -783,6 +785,7 @@ def test_model_token_single_use(make_server, tmp_path):
 
 
 @pytest.mark.cts_id("CTS-M-04")
+@pytest.mark.model_http
 def test_model_token_single_use_concurrent(make_server, tmp_path):
     """uses=1 时两个并发请求只能有一个 200。"""
     kind = os.environ.get("URC_CTS_TARGET_KIND", "ref-server")

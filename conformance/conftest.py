@@ -263,7 +263,10 @@ def pytest_runtest_logreport(report):
 def pytest_sessionfinish(session, exitstatus):
     cases = []
     for nodeid, cts_id in sorted(ITEMS.items(), key=lambda kv: kv[1]):
-        result = REPORT.get(nodeid, {"status": "skipped", "duration_ms": 0})
+        result = REPORT.get(nodeid)
+        if result is None:
+            # 被 -m/-k 反选、实际未执行的用例不写入报告。
+            continue
         cases.append({"id": cts_id, "status": result["status"],
                       "duration_ms": result.get("duration_ms", 0),
                       "detail": result.get("detail", "")})

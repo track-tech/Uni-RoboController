@@ -3,5 +3,6 @@ testpaths = ["."]
 markers = [
     "static: 静态校验，不启动服务端",
     "dynamic: 需要运行参考服务端的动态 CTS",
+    "model_http: 需要 mock/ref-server 的模型 HTTP 服务",
 ]
 addopts = "-q"
