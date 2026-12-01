@@ -229,7 +229,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
             cp /tmp/difftest.log android/difftest.log
-            grep -E "FAILED|error:|e: |tests? completed|BUILD FAILED" /tmp/difftest.log | head -30 | \
+            tail -80 /tmp/difftest.log | sed 's/\r$//' | \
               while IFS= read -r line; do echo "::error::difftest: $line"; done
           fi
           exit "$rc"
