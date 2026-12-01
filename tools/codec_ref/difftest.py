@@ -19,9 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(cmd: list[str]) -> int:
+def run(cmd: list[str], cwd: Path | None = None) -> int:
     print("$", " ".join(cmd), flush=True)
-    return subprocess.run(cmd).returncode
+    return subprocess.run(cmd, cwd=str(cwd) if cwd else None).returncode
 
 
 def find_agent_test() -> Path | None:
@@ -42,12 +42,24 @@ def main() -> int:
     binary = find_agent_test()
     if binary:
         failed |= run([str(binary), str(vectors)])
+    elif args.all:
+        print("FAIL: --all 需要已构建的 C++ 向量程序（agent/build/urc_vectors）")
+        failed = 1
     else:
         print("skip: C++ vector binary not built (agent/build/urc_vectors)")
-    if args.all and (ROOT / "android" / "settings.gradle.kts").exists():
-        gradlew = ROOT / "android" / "gradlew"
-        if gradlew.exists():
-            failed |= run([str(gradlew), ":core:protocol:test"])
+
+    android = ROOT / "android"
+    gradlew = android / "gradlew"
+    if args.all:
+        if not (android / "settings.gradle.kts").exists() or not gradlew.exists():
+            print("FAIL: --all 需要 Android 工程与 gradlew")
+            failed = 1
+        else:
+            # Gradle 必须从 android/ 启动，否则找不到 settings.gradle.kts
+            failed |= run([str(gradlew), ":core:protocol:test", "--no-daemon"], cwd=android)
+    elif (android / "settings.gradle.kts").exists() and gradlew.exists():
+        # 非 --all 也顺带验证 Kotlin，但缺 Android 工程时不判失败
+        failed |= run([str(gradlew), ":core:protocol:test", "--no-daemon"], cwd=android)
     return 1 if failed else 0
 
 

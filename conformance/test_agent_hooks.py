@@ -57,6 +57,7 @@ def _wait_stats(server, key: str, timeout: float = 3.0) -> dict:
     return stats
 
 
+@pytest.mark.motion
 def test_safe_action_timeout_reported(make_server):
     server = make_server(["--adapter-stall-ms", "400"])
     client = _client(server)

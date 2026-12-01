@@ -16,14 +16,19 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hmac
 import json
 import math
 import os
 import random
+import secrets
 import select
 import socket
+import ssl
 import struct
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import time
 from pathlib import Path
 
@@ -47,11 +52,77 @@ def now_us() -> int:
     return time.monotonic_ns() // 1000
 
 
+class TLSModelServer(ThreadingHTTPServer):
+    def __init__(self, addr, handler, context):
+        self.context = context
+        super().__init__(addr, handler)
+
+    def get_request(self):
+        sock, addr = super().get_request()
+        return self.context.wrap_socket(sock, server_side=True), addr
+
+
+class ModelHandler(BaseHTTPRequestHandler):
+    file: Path
+    route: str
+    token: str = ""
+    expires_at: float = 0.0
+    uses: int = -1
+    uses_lock = threading.Lock()
+
+    def do_GET(self) -> None:  # noqa: N802
+        with self.uses_lock:
+            exhausted = type(self).uses == 0
+        if self.token and (
+            exhausted or
+            (self.expires_at and time.monotonic() > self.expires_at) or
+            not hmac.compare_digest(
+                self.headers.get("Authorization", ""), f"Bearer {self.token}")
+        ):
+            self.send_error(401)
+            return
+        if self.path != self.route:
+            self.send_error(404)
+            return
+        data = self.file.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+        if self.token:
+            with self.uses_lock:
+                if type(self).uses > 0:
+                    type(self).uses -= 1
+
+    def do_POST(self) -> None:  # noqa: N802
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if 0 < length <= 1024 * 1024:
+            self.rfile.read(length)
+        self.send_error(405)
+
+    def log_message(self, *_args) -> None:
+        return
+
+
 class ReferenceServer:
     def __init__(self, args):
         self.args = args
         self.rng = random.Random(args.seed)
         self.cap = json.loads(Path(args.capability).read_text(encoding="utf-8"))
+        self.model_token = args.model_token
+        self.model_token_expires = 0.0
+        if args.model_token_auto:
+            self.model_token = secrets.token_hex(16)
+            self.cap.setdefault("model", {})["token"] = self.model_token
+            self.cap_bytes = canonical_json(self.cap)
+            self.caps_hash = caps_hash(self.cap)
+            if args.model_token_ttl > 0:
+                self.model_token_expires = time.monotonic() + args.model_token_ttl
         self.cap_bytes = canonical_json(self.cap)
         self.caps_hash = caps_hash(self.cap)
         self.joint_order = (self.cap.get("model") or {}).get("joint_order") or []
@@ -99,6 +170,10 @@ class ReferenceServer:
         self.client_replay = crypto.ReplayWindow(2048)
         self.tx_seq = 0
 
+        # 多 viewer 会话（不占 controller 席位）
+        self.viewers: dict[tuple, dict] = {}
+        self.max_viewers = getattr(args, "max_viewers", 4)
+
         # 控制/媒体状态
         self.axes = [0.0] * len(self.channels)
         self.buttons = [0, 0]
@@ -121,6 +196,9 @@ class ReferenceServer:
             "auth_fail": 0, "lockout": 0, "replay_drop": 0, "aead_fail": 0,
             "ttl_dropped": 0, "invalid_ctrl": 0, "watchdog": 0, "estop": 0,
             "sessions_expired": 0, "dropped_tx": 0, "corrupt_tx": 0,
+            "caps_dropped": 0, "seq_rekey": 0,
+            "hello_ack_dropped": 0, "auth_ok_dropped": 0,
+            "viewer_feedback": 0,
         }
 
     # ---------- secret / stats ----------
@@ -156,6 +234,12 @@ class ReferenceServer:
             "armed": self.armed, "estop_latched": self.estop_latched,
             "pending": self.pending,
         }
+        data["viewer"] = {
+            "active": bool(self.viewers),
+            "authenticated": any(v["authenticated"] for v in self.viewers.values()),
+            "ready": any(v["ready"] for v in self.viewers.values()),
+            "count": len(self.viewers),
+        }
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, path)
 
@@ -181,6 +265,8 @@ class ReferenceServer:
 
     def send(self, ftype: int, payload: bytes, flags: int = 0, stream: int = frame.S_CTRL,
              addr=None, encrypt: bool = True) -> None:
+        if self.tx_seq >= 0xFFFFFFFF:
+            return
         target = addr or self.peer
         if target is None:
             return
@@ -194,6 +280,43 @@ class ReferenceServer:
             return
         self.sock.sendto(raw, target)
         self.stats["tx_frames"] += 1
+
+    def send_viewer(self, v: dict, ftype: int, payload: bytes, flags: int = 0,
+                    stream: int = frame.S_CTRL, encrypt: bool = True) -> None:
+        if v["tx_seq"] >= 0xFFFFFFFF:
+            return
+        v["tx_seq"] = (v["tx_seq"] + 1) & 0xFFFFFFFF
+        f = frame.Frame(ftype, payload, flags=flags, stream=stream,
+                        session_id=v["session_id"], seq=v["tx_seq"], ts_us=now_us())
+        use_ctx = v["ctx"] if (encrypt and v["ctx"]) else None
+        raw = frame.pack(f, use_ctx, to_robot=False)
+        raw = self._drop_or_corrupt(raw)
+        if raw is None:
+            return
+        self.sock.sendto(raw, v["addr"])
+        self.stats["tx_frames"] += 1
+
+    def send_viewer_error(self, v: dict, code: int, msg: str) -> None:
+        self.send_viewer(v, frame.T_ERROR, messages.pack_error(code, msg),
+                         encrypt=v["authenticated"])
+
+    def find_viewer(self, addr) -> dict | None:
+        return self.viewers.get(addr)
+
+    def acquire_viewer(self, addr) -> dict | None:
+        v = self.viewers.get(addr)
+        if v is not None:
+            return v
+        if len(self.viewers) >= self.max_viewers:
+            return None
+        v = {
+            "addr": addr, "pending": False, "authenticated": False, "ready": False,
+            "session_id": 0, "app_nonce": b"", "robot_nonce": os.urandom(16),
+            "ctx": None, "replay": crypto.ReplayWindow(2048),
+            "pending_since": 0.0, "last_rx": 0.0, "tx_seq": 0,
+        }
+        self.viewers[addr] = v
+        return v
 
     def send_error(self, code: int, msg: str, addr=None, rate_limit: bool = True) -> None:
         target = addr or self.peer
@@ -213,7 +336,11 @@ class ReferenceServer:
     def send_event(self, code: int, level: int, msg: str) -> None:
         if not self.authenticated:
             return
-        self.send(frame.T_EVENT, messages.pack_event(code, level, msg))
+        payload = messages.pack_event(code, level, msg)
+        self.send(frame.T_EVENT, payload)
+        for v in self.viewers.values():
+            if v["ready"]:
+                self.send_viewer(v, frame.T_EVENT, payload)
 
     # ---------- discovery ----------
 
@@ -252,8 +379,41 @@ class ReferenceServer:
         self.ctx = None
         self.client_replay = crypto.ReplayWindow(2048)
         self.axes = [0.0] * len(self.channels)
+        self.tx_seq = 0
         if not keep_estop:
             self.estop_latched = False
+
+    def reset_viewer(self, v: dict) -> None:
+        v["pending"] = False
+        v["authenticated"] = False
+        v["ready"] = False
+        v["session_id"] = 0
+        v["app_nonce"] = b""
+        v["robot_nonce"] = os.urandom(16)
+        v["ctx"] = None
+        v["replay"] = crypto.ReplayWindow(2048)
+        v["pending_since"] = 0.0
+        v["last_rx"] = 0.0
+        v["tx_seq"] = 0
+
+    def _send_hello_ack(self, addr) -> None:
+        if self.args.drop_hello_ack > 0:
+            self.args.drop_hello_ack -= 1
+            self.stats["hello_ack_dropped"] += 1
+            return
+        ack = messages.HelloAck(1, 0, self.session_id, self.cap["robot_id"],
+                                self.cap.get("name", "robot"), self.cap["form"],
+                                self.robot_nonce, self.caps_hash,
+                                self.args.ctrl_port, 0, 0, 0, self.args.web_port, 1)
+        self.send(frame.T_HELLO_ACK, messages.pack_hello_ack(ack), addr=addr, encrypt=False)
+
+    def _send_auth_ok(self, addr, role: int = 0) -> None:
+        if self.args.drop_auth_ok > 0:
+            self.args.drop_auth_ok -= 1
+            self.stats["auth_ok_dropped"] += 1
+            return
+        self.send(frame.T_AUTH_OK, messages.pack_auth_ok(role, self.ctx.key_confirm, now_us()),
+                  addr=addr, encrypt=False)
 
     def on_hello(self, f: frame.Frame, addr) -> None:
         now = time.monotonic()
@@ -269,6 +429,10 @@ class ReferenceServer:
         if not (1 == hello["proto_major"]):
             self.send_error(0x0201, "protocol major mismatch", addr=addr)
             return
+        if (self.pending and self.peer == addr and
+                self.app_nonce == hello["app_nonce"] and self.session_id):
+            self._send_hello_ack(addr)
+            return
         # 新 HELLO：旧会话立即失效；急停锁存保留
         self.reset_session(keep_estop=True)
         self.peer = addr
@@ -278,16 +442,20 @@ class ReferenceServer:
         self.app_nonce = hello["app_nonce"]
         self.robot_nonce = os.urandom(16)
         self.ctx = crypto.CryptoContext(self.secret, self.app_nonce, self.robot_nonce)
-        ack = messages.HelloAck(1, 0, self.session_id, self.cap["robot_id"],
-                                self.cap.get("name", "robot"), self.cap["form"],
-                                self.robot_nonce, self.caps_hash,
-                                self.args.ctrl_port, 0, 0, 0, self.args.web_port, 1)
-        self.send(frame.T_HELLO_ACK, messages.pack_hello_ack(ack), addr=addr, encrypt=False)
+        self._send_hello_ack(addr)
 
     def on_auth(self, f: frame.Frame, addr) -> None:
         now = time.monotonic()
         if now < self.lock_until.get(addr, 0):
             self.send_error(ERR_LOCKED, "auth locked", addr=addr)
+            return
+        if self.authenticated and self.peer == addr and f.session_id == self.session_id:
+            duplicate = messages.unpack_auth(f.payload)
+            want = crypto.auth_proof(self.secret, self.app_nonce, self.robot_nonce, self.session_id)
+            if duplicate["proof"] != want:
+                self.stats["auth_fail"] += 1
+                return
+            self._send_auth_ok(addr)
             return
         if not self.pending or self.peer != addr or f.session_id != self.session_id:
             # 无 pending / 来源不符 / 会话不符：静默丢弃并计数（明文例外集只允许指定错误码）
@@ -308,8 +476,96 @@ class ReferenceServer:
         self.pending = False
         self.auth_failures.pop(addr, None)
         self.last_rx = now
-        self.send(frame.T_AUTH_OK, messages.pack_auth_ok(0, self.ctx.key_confirm, now_us()),
-                  addr=addr, encrypt=False)
+        self._send_auth_ok(addr)
+
+    def _send_viewer_hello_ack(self, v: dict) -> None:
+        ack = messages.HelloAck(1, 0, v["session_id"], self.cap["robot_id"],
+                                self.cap.get("name", "robot"), self.cap["form"],
+                                v["robot_nonce"], self.caps_hash,
+                                self.args.ctrl_port, 0, 0, 0, self.args.web_port, 1)
+        self.send_viewer(v, frame.T_HELLO_ACK, messages.pack_hello_ack(ack), encrypt=False)
+
+    def on_viewer_hello(self, f: frame.Frame, addr) -> None:
+        now = time.monotonic()
+        times = [t for t in self.hello_times.get(addr, []) if now - t < 1.0]
+        if len(times) >= 10:
+            return
+        times.append(now)
+        self.hello_times[addr] = times
+        hello = messages.unpack_hello(f.payload)
+        if hello["proto_major"] != 1:
+            self.send_error(0x0201, "protocol major mismatch", addr=addr)
+            return
+        if hello["role"] != 1:
+            self.send_error(ERR_ROLE, "viewer role required", addr=addr)
+            return
+        existing = self.find_viewer(addr)
+        if (existing is not None and existing["pending"] and
+                existing["app_nonce"] == hello["app_nonce"] and existing["session_id"]):
+            self._send_viewer_hello_ack(existing)
+            return
+        v = self.acquire_viewer(addr)
+        if v is None:
+            self.send_error(ERR_ROLE, "viewer capacity", addr=addr)
+            return
+        self.reset_viewer(v)
+        v["pending"] = True
+        v["pending_since"] = time.monotonic()
+        v["session_id"] = struct.unpack("<I", os.urandom(4))[0]
+        v["app_nonce"] = hello["app_nonce"]
+        v["robot_nonce"] = os.urandom(16)
+        v["ctx"] = crypto.CryptoContext(self.secret, v["app_nonce"], v["robot_nonce"])
+        self._send_viewer_hello_ack(v)
+
+    def on_viewer_auth(self, f: frame.Frame, addr) -> None:
+        now = time.monotonic()
+        if now < self.lock_until.get(addr, 0):
+            self.send_error(ERR_LOCKED, "auth locked", addr=addr)
+            return
+        v = self.find_viewer(addr)
+        if (v is not None and v["authenticated"] and f.session_id == v["session_id"]):
+            duplicate = messages.unpack_auth(f.payload)
+            want = crypto.auth_proof(
+                self.secret, v["app_nonce"], v["robot_nonce"], v["session_id"])
+            if duplicate["proof"] != want:
+                self.stats["auth_fail"] += 1
+                return
+            self.send_viewer(v, frame.T_AUTH_OK,
+                             messages.pack_auth_ok(1, v["ctx"].key_confirm, now_us()),
+                             encrypt=False)
+            return
+        if v is None or not v["pending"] or f.session_id != v["session_id"]:
+            self.stats["gate_drop"] += 1
+            return
+        auth = messages.unpack_auth(f.payload)
+        want = crypto.auth_proof(self.secret, v["app_nonce"], v["robot_nonce"], v["session_id"])
+        if auth["proof"] != want:
+            self.stats["auth_fail"] += 1
+            self.send_error(ERR_AUTH, "auth failed", addr=addr)
+            return
+        v["authenticated"] = True
+        v["pending"] = False
+        v["last_rx"] = now
+        self.send_viewer(v, frame.T_AUTH_OK,
+                         messages.pack_auth_ok(1, v["ctx"].key_confirm, now_us()),
+                         encrypt=False)
+
+    def on_viewer_encrypted(self, v: dict, f: frame.Frame) -> None:
+        if f.type == frame.T_SESSION_CTRL:
+            action = messages.unpack_session_ctrl(f.payload)["action"]
+            if action == ACT_VIEWER:
+                v["ready"] = True
+                self.send_caps_viewer(v)
+            else:
+                self.send_viewer_error(v, ERR_ROLE, "viewer read-only")
+        elif f.type == frame.T_PING:
+            self.send_viewer(v, frame.T_PONG, f.payload)
+        elif f.type == frame.T_FEEDBACK:
+            self.stats["viewer_feedback"] += 1
+        elif f.type in (frame.T_CTRL, frame.T_ESTOP):
+            self.stats["gate_drop"] += 1
+        else:
+            self.stats["invalid_ctrl"] += 1
 
     # ---------- frame handling ----------
 
@@ -324,12 +580,31 @@ class ReferenceServer:
             if not encrypted:
                 f = frame.unpack(data, from_robot=False)
                 if f.type == frame.T_HELLO:
-                    self.on_hello(f, addr)
+                    hello = messages.unpack_hello(f.payload)
+                    if hello["role"] == 1:
+                        self.on_viewer_hello(f, addr)
+                    else:
+                        self.on_hello(f, addr)
                 elif f.type == frame.T_AUTH:
-                    self.on_auth(f, addr)
+                    if self.find_viewer(addr) is not None:
+                        self.on_viewer_auth(f, addr)
+                    else:
+                        self.on_auth(f, addr)
                 else:
                     # 未认证的非握手包一律丢弃
                     self.stats["gate_drop"] += 1
+                return
+            v = self.find_viewer(addr)
+            if v is not None and v["authenticated"]:
+                if struct.unpack_from("<I", data, 8)[0] != v["session_id"]:
+                    self.stats["gate_drop"] += 1
+                    return
+                f = frame.unpack(data, v["ctx"], from_robot=False)
+                if not v["replay"].accept(f.seq):
+                    self.stats["replay_drop"] += 1
+                    return
+                v["last_rx"] = time.monotonic()
+                self.on_viewer_encrypted(v, f)
                 return
             if not self.authenticated or self.ctx is None:
                 self.stats["gate_drop"] += 1
@@ -369,7 +644,7 @@ class ReferenceServer:
         elif f.type == frame.T_PING:
             self.on_ping(f, addr)
         elif f.type == frame.T_FEEDBACK:
-            pass
+            self.stats["viewer_feedback"] += 1
         else:
             self.stats["invalid_ctrl"] += 1
 
@@ -379,8 +654,9 @@ class ReferenceServer:
     def on_session_ctrl(self, f: frame.Frame, addr) -> None:
         action = messages.unpack_session_ctrl(f.payload)["action"]
         if action == ACT_CLAIM:
-            if self.claimed and self.peer != addr:
-                self.send_error(ERR_ROLE, "controller occupied")
+            if self.claimed:
+                # 同一 controller 重复 claim：幂等重发 CAPS（弱网丢包重试）
+                self.send_caps()
                 return
             self.claimed = True
             self.peer = addr
@@ -467,11 +743,26 @@ class ReferenceServer:
     # ---------- periodic sends ----------
 
     def send_caps(self) -> None:
+        if self.args.drop_caps > 0:
+            self.args.drop_caps -= 1
+            self.stats["caps_dropped"] = self.stats.get("caps_dropped", 0) + 1
+            return
         payload = messages.pack_caps(self.cap_bytes)
         parts = frag.fragment(payload, 1190, 0x1000)
         for idx, part in enumerate(parts):
             flags = frame.F_LAST_FRAG if idx == len(parts) - 1 else 0
             self.send(frame.T_CAPS, part, flags=flags)
+
+    def send_caps_viewer(self, v: dict) -> None:
+        if self.args.drop_caps > 0:
+            self.args.drop_caps -= 1
+            self.stats["caps_dropped"] = self.stats.get("caps_dropped", 0) + 1
+            return
+        payload = messages.pack_caps(self.cap_bytes)
+        parts = frag.fragment(payload, 1190, 0x2000)
+        for idx, part in enumerate(parts):
+            flags = frame.F_LAST_FRAG if idx == len(parts) - 1 else 0
+            self.send_viewer(v, frame.T_CAPS, part, flags=flags)
 
     def send_telem(self) -> None:
         self.telem_seq = (self.telem_seq + 1) & 0xFFFFFFFF
@@ -487,7 +778,11 @@ class ReferenceServer:
             remote_age_ms=int((time.monotonic() - self.last_valid_ctrl) * 1000)
             if self.last_valid_ctrl else 9999,
             queue_depth=0, link_rtt_us=0, link_loss_pct=0, map_revision=0)
-        self.send(frame.T_TELEM, messages.pack_telem(t), stream=frame.S_TELEMETRY)
+        payload = messages.pack_telem(t)
+        self.send(frame.T_TELEM, payload, stream=frame.S_TELEMETRY)
+        for v in self.viewers.values():
+            if v["ready"]:
+                self.send_viewer(v, frame.T_TELEM, payload, stream=frame.S_TELEMETRY)
 
     def send_model(self) -> None:
         count = len(self.joint_order)
@@ -500,6 +795,9 @@ class ReferenceServer:
             self.model_seq, now_us(), self.joint_hash, count,
             0x04, 0, (0.0, 0.0, 0.3), (1.0, 0.0, 0.0, 0.0), pos)
         self.send(frame.T_MODEL_STATE, state, stream=frame.S_TELEMETRY)
+        for v in self.viewers.values():
+            if v["ready"]:
+                self.send_viewer(v, frame.T_MODEL_STATE, state, stream=frame.S_TELEMETRY)
 
     def send_video(self) -> None:
         w, h = self.video_w, self.video_h
@@ -521,6 +819,10 @@ class ReferenceServer:
             payload = messages.pack_video(self.video_frame_id, ts, len(data), idx,
                                           count, 0, media_flags, part)
             self.send(frame.T_VIDEO, payload, flags=frame.F_KEYFRAME, stream=frame.S_VIDEO)
+            for v in self.viewers.values():
+                if v["ready"]:
+                    self.send_viewer(v, frame.T_VIDEO, payload,
+                                     flags=frame.F_KEYFRAME, stream=frame.S_VIDEO)
 
     # ---------- timers ----------
 
@@ -537,13 +839,29 @@ class ReferenceServer:
             self.stats["sessions_expired"] += 1
             self.reset_session(keep_estop=True)
             self.next_telem = 0.0
+        if self.authenticated and self.tx_seq >= self.args.seq_limit:
+            self.stats["seq_rekey"] += 1
+            self.send_event(EVT_SESSION_EXPIRED, 1, "seq rekey required")
+            self.reset_session(keep_estop=True)
+            self.next_telem = 0.0
+        for addr, v in list(self.viewers.items()):
+            rekey = v["authenticated"] and v["tx_seq"] >= self.args.seq_limit
+            expired = rekey or (
+                (v["pending"] and now - v["pending_since"] >
+                 self.args.session_timeout_ms / 1000.0) or
+                (v["authenticated"] and
+                 now - v["last_rx"] > self.args.session_timeout_ms / 1000.0))
+            if expired:
+                if rekey:
+                    self.stats["seq_rekey"] += 1
+                del self.viewers[addr]
         if self.armed and now - self.last_valid_ctrl > self.args.watchdog_ms / 1000.0:
             self.armed = False
             self.watchdog_fired = True
             self.stats["watchdog"] += 1
             self.axes = [0.0] * len(self.channels)
             self.send_event(EVT_WATCHDOG, 1, "watchdog: zero speed")
-        if self.authenticated:
+        if self.authenticated or any(v["ready"] for v in self.viewers.values()):
             if now >= self.next_telem:
                 self.next_telem = now + 0.05
                 self.send_telem()
@@ -560,6 +878,32 @@ class ReferenceServer:
     # ---------- main ----------
 
     def run(self) -> None:
+        model_server = None
+        if self.args.model_zip:
+            model_file = Path(self.args.model_zip)
+            if not model_file.is_file():
+                raise SystemExit(f"model zip not found: {model_file}")
+            ModelHandler.file = model_file
+            ModelHandler.route = self.args.model_route
+            ModelHandler.token = self.model_token
+            ModelHandler.expires_at = self.model_token_expires
+            ModelHandler.uses = self.args.model_token_uses
+            scheme = "http"
+            if bool(self.args.tls_cert) != bool(self.args.tls_key):
+                raise SystemExit("TLS requires both --tls-cert and --tls-key")
+            if self.args.tls_cert:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(self.args.tls_cert, self.args.tls_key)
+                model_server = TLSModelServer(
+                    (self.args.bind, self.args.web_port), ModelHandler, context)
+                scheme = "https"
+            else:
+                model_server = ThreadingHTTPServer(
+                    (self.args.bind, self.args.web_port), ModelHandler)
+            threading.Thread(target=model_server.serve_forever, daemon=True).start()
+            auth = " (token required)" if self.model_token else ""
+            print(f"[model-{scheme}] {self.args.bind}:{self.args.web_port} serving {model_file} "
+                  f"at {self.args.model_route}{auth}", flush=True)
         print(f"[server] ctrl={self.args.bind}:{self.args.ctrl_port} "
               f"discovery={self.args.discovery_port} caps_hash=0x{self.caps_hash:08x}",
               flush=True)
@@ -580,6 +924,9 @@ class ReferenceServer:
         except KeyboardInterrupt:
             pass
         finally:
+            if model_server is not None:
+                model_server.shutdown()
+                model_server.server_close()
             self.write_stats()
             print("[server] bye", flush=True)
 
@@ -593,6 +940,19 @@ def main() -> int:
     parser.add_argument("--capability", default=str(ROOT / "protocol" / "examples" / "capability.mock_quadruped.json"))
     parser.add_argument("--secret-file", default=None)
     parser.add_argument("--no-camera", action="store_true")
+    parser.add_argument("--max-viewers", type=int, default=4)
+    parser.add_argument("--drop-caps", type=int, default=0)
+    parser.add_argument("--seq-limit", type=int, default=0xF0000000)
+    parser.add_argument("--drop-hello-ack", type=int, default=0)
+    parser.add_argument("--drop-auth-ok", type=int, default=0)
+    parser.add_argument("--model-zip", default=None)
+    parser.add_argument("--model-route", default="/api/v1/model/m20_piper.zip")
+    parser.add_argument("--tls-cert", default=None)
+    parser.add_argument("--tls-key", default=None)
+    parser.add_argument("--model-token", default="")
+    parser.add_argument("--model-token-auto", action="store_true")
+    parser.add_argument("--model-token-ttl", type=float, default=0.0)
+    parser.add_argument("--model-token-uses", type=int, default=-1)
     parser.add_argument("--stale-state", action="store_true")
     parser.add_argument("--drop", type=float, default=0.0)
     parser.add_argument("--hold-next-ms", type=int, default=0)

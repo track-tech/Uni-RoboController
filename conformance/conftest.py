@@ -112,6 +112,9 @@ def _target_kind() -> str:
 
 
 def _capability_for(kind: str, camera: bool) -> Path:
+    env = os.environ.get("URC_CTS_CAPABILITY")
+    if env:
+        return Path(env)
     if kind == "reference-agent":
         name = "capability.mock_quadruped.json" if camera else "capability.reference_agent.json"
     elif kind in ("mock", "ref-server"):
@@ -216,6 +219,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "cts_id(id): CTS 用例 ID（写入报告）")
     config.addinivalue_line("markers", "mock_only: 仅对 mock 运行（需要注入参数）")
     config.addinivalue_line("markers", "agent_only: 仅对 C++ server 目标运行（agent hooks）")
+    config.addinivalue_line("markers", "motion: 会 claim/arm 或发送 CTRL/ESTOP 的破坏性用例")
     CFG["allow_motion"] = config.getoption("--allow-motion")
 
 
@@ -224,6 +228,21 @@ def pytest_collection_modifyitems(config, items):
         marker = item.get_closest_marker("cts_id")
         if marker:
             ITEMS[item.nodeid] = marker.args[0]
+
+    # 外部真实 target：未显式 --allow-motion 时跳过运动/急停用例。
+    # mock / ref-server 仍全跑（CI 与本地回归不受影响）。
+    external = bool(os.environ.get("URC_CTS_TARGET"))
+    allow_motion = bool(CFG.get("allow_motion"))
+    if external and not allow_motion:
+        skipped = 0
+        for item in items:
+            if item.get_closest_marker("motion"):
+                item.add_marker(pytest.mark.skip(
+                    reason="外部 target 未授权运动：需要显式 --allow-motion"))
+                skipped += 1
+        if skipped:
+            print(f"WARNING: 外部 target 未传 --allow-motion，已跳过 {skipped} 个运动/急停用例；"
+                  "该报告不是完整 P0")
 
 
 def pytest_runtest_logreport(report):

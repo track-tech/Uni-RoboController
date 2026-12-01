@@ -104,25 +104,42 @@ class UrcClient:
 
     # ---------- handshake ----------
 
-    def hello(self) -> messages.HelloAck:
-        hello = messages.pack_hello(1, 0, 0, 0, self.app_id, self.app_nonce, "cts/0.2")
-        self._send(frame.T_HELLO, hello, encrypt=False, session_id=0)
-        f = self.recv_type(frame.T_HELLO_ACK)
-        ack = messages.unpack_hello_ack(f.payload)
-        self.session_id = ack.session_id
-        self.robot_nonce = ack.robot_nonce
-        self.ctx = crypto.CryptoContext(self.secret, self.app_nonce, self.robot_nonce)
-        return ack
+    def hello(self, role: int = 0, retries: int = 3) -> messages.HelloAck:
+        hello = messages.pack_hello(1, 0, role, 0, self.app_id, self.app_nonce, "cts/0.2")
+        last: TimeoutError | None = None
+        for attempt in range(retries):
+            self._send(frame.T_HELLO, hello, encrypt=False, session_id=0)
+            try:
+                f = self.recv_type(frame.T_HELLO_ACK, timeout=3.0)
+                ack = messages.unpack_hello_ack(f.payload)
+                self.session_id = ack.session_id
+                self.robot_nonce = ack.robot_nonce
+                self.ctx = crypto.CryptoContext(self.secret, self.app_nonce, self.robot_nonce)
+                return ack
+            except TimeoutError as exc:
+                last = exc
+        raise last if last is not None else TimeoutError("hello timeout")
 
-    def auth(self) -> dict:
+    def auth(self, retries: int = 3) -> dict:
         proof = crypto.auth_proof(self.secret, self.app_nonce, self.robot_nonce, self.session_id)
         auth = messages.pack_auth(proof, b"cts-client-00001", "cts")
-        self._send(frame.T_AUTH, auth, encrypt=False)
-        f = self.recv_type(frame.T_AUTH_OK)
-        return messages.unpack_auth_ok(f.payload)
+        last: TimeoutError | None = None
+        for attempt in range(retries):
+            self._send(frame.T_AUTH, auth, encrypt=False)
+            try:
+                f = self.recv_type(frame.T_AUTH_OK, timeout=3.0)
+                return messages.unpack_auth_ok(f.payload)
+            except TimeoutError as exc:
+                last = exc
+        raise last if last is not None else TimeoutError("auth timeout")
 
     def claim(self) -> dict:
         self._send(frame.T_SESSION_CTRL, messages.pack_session_ctrl(0))
+        self.caps = self.read_caps()
+        return self.caps
+
+    def request_viewer(self) -> dict:
+        self._send(frame.T_SESSION_CTRL, messages.pack_session_ctrl(2))
         self.caps = self.read_caps()
         return self.caps
 
@@ -132,11 +149,25 @@ class UrcClient:
     def release_estop(self) -> None:
         self._send(frame.T_SESSION_CTRL, messages.pack_session_ctrl(4))
 
-    def connect(self) -> messages.HelloAck:
+    def connect(self, arm: bool = True, retries: int = 2) -> messages.HelloAck:
+        """HELLO/AUTH/claim；CAPS 丢失时重发 claim（服务端幂等重发 CAPS）。"""
         ack = self.hello()
         self.auth()
-        self.claim()
-        self.arm()
+        last: TimeoutError | None = None
+        for attempt in range(retries):
+            self._send(frame.T_SESSION_CTRL, messages.pack_session_ctrl(0))
+            try:
+                self.caps = self.read_caps(timeout=2.0)
+                last = None
+                break
+            except TimeoutError as exc:
+                last = exc
+                if attempt + 1 < retries:
+                    time.sleep(0.05)
+        if last is not None:
+            raise last
+        if arm:
+            self.arm()
         return ack
 
     def read_caps(self, timeout: float = 3.0) -> dict:

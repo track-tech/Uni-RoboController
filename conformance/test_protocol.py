@@ -8,10 +8,14 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import socket
 import struct
 import time
+import urllib.error
+import urllib.request
+import zipfile
 
 import pytest
 
@@ -25,6 +29,7 @@ pytestmark = pytest.mark.dynamic
 EVT_ESTOP_ACKED, EVT_WATCHDOG, EVT_ARMED, EVT_SESSION_EXPIRED, EVT_ESTOP_RELEASED = (
     0x0001, 0x0002, 0x0003, 0x0004, 0x0005)
 EVT_SAFE_TIMEOUT = 0x0006
+EVT_ADAPTER_FAULT = 0x0007
 ERR_AUTH, ERR_ROLE, ERR_RANGE, ERR_ESTOP, ERR_LOCKED = 0x0101, 0x0103, 0x0301, 0x0302, 0x0602
 
 
@@ -161,7 +166,7 @@ def test_discovery_announce(server):
     assert ann.video_port == 0 and ann.depth_port == 0 and ann.map_port == 0
     assert server.secret not in data
     client = _client(server)
-    client.connect()
+    client.connect(arm=False)
     assert ann.caps_hash == capmod.caps_hash(client.caps)
     client.close()
 
@@ -192,6 +197,7 @@ def test_auth_lockout_per_source(server):
 
 
 @pytest.mark.cts_id("CTS-P-02")
+@pytest.mark.motion
 def test_unauthenticated_control_rejected(server):
     for idx, (ftype, payload) in enumerate([
         (frame.T_SESSION_CTRL, messages.pack_session_ctrl(0)),
@@ -217,6 +223,7 @@ def test_unauthenticated_control_rejected(server):
 # ---------- 会话 / 单控制者 ----------
 
 @pytest.mark.cts_id("CTS-S-01")
+@pytest.mark.motion
 def test_single_controller(server):
     c1 = _client(server)
     c1.connect()
@@ -231,15 +238,16 @@ def test_single_controller(server):
 
 
 @pytest.mark.cts_id("CTS-S-02")
+@pytest.mark.motion
 def test_session_timeout_and_estop_latch(make_server):
-    server = make_server(["--session-timeout-ms", "500"])
+    server = make_server(["--session-timeout-ms", "1000"])
     c1 = _client(server)
     c1.connect()
     c1.send_estop()
     _recv_event(c1, EVT_ESTOP_ACKED)
-    time.sleep(0.7)
+    time.sleep(1.3)
     # 超时前服务端加密发送 EVENT 0x0004，然后清密钥（必须可证伪，不得吞掉）
-    _recv_event(c1, EVT_SESSION_EXPIRED, timeout=2.0)
+    _recv_event(c1, EVT_SESSION_EXPIRED, timeout=3.0)
     time.sleep(0.2)
     stats = _wait_stats(server, "sessions_expired", 1)
     assert stats.get("sessions_expired", 0) >= 1
@@ -263,7 +271,122 @@ def test_session_timeout_and_estop_latch(make_server):
 
 # ---------- 控制 / TTL / 越界 ----------
 
+@pytest.mark.motion
+def test_viewer_read_only_coexists_with_controller(make_server):
+    """viewer 不占 controller 席位；只收流，不得控制。"""
+    server = make_server(["--watchdog-ms", "2000"])
+    controller = _client(server)
+    controller.connect()
+    controller.send_ctrl([16384, 0, 0, 0])
+    assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+
+    viewer = _client(server)
+    viewer.hello(role=1)
+    ack = viewer.auth()
+    assert ack["role"] == 1
+    viewer.request_viewer()
+    assert viewer.caps["robot_id"]
+    assert _wait_telem(viewer, lambda t: t.battery_pct == 88).battery_pct == 88
+
+    before = controller.last_agent_seq
+    viewer.send_ctrl([32767, 0, 0, 0])  # 只读会话：服务端必须丢弃
+    time.sleep(0.2)
+    stats = _wait_stats(server, "gate_drop", 1)
+    assert stats.get("viewer", {}).get("ready") is True
+    assert stats.get("session", {}).get("claimed") is True
+    # controller 仍在控制；viewer 的 CTRL 不得影响 x
+    assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+    assert controller.last_agent_seq != before
+
+    controller.send_ctrl([0, 0, 0, 0])
+    assert abs(_wait_telem(controller, lambda t: abs(t.x) < 1e-6).x) < 1e-6
+    # viewer 的 FEEDBACK 应被接受并计数（不得 gate_drop）
+    viewer.send_feedback()
+    assert _wait_stats(server, "viewer_feedback").get("viewer_feedback", 0) >= 1
+    # 安全事件必须广播给 viewer
+    controller.send_estop()
+    _recv_event(controller, EVT_ESTOP_ACKED)
+    _recv_event(viewer, EVT_ESTOP_ACKED)
+    viewer.close()
+    controller.close()
+
+
+@pytest.mark.motion
+def test_two_viewers_coexist(make_server):
+    """两个 viewer 同时收流，controller 不受影响。"""
+    server = make_server(["--watchdog-ms", "2000"])
+    controller = _client(server)
+    controller.connect()
+    controller.send_ctrl([16384, 0, 0, 0])
+    assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+
+    viewers = []
+    try:
+        for _ in range(2):
+            viewer = _client(server)
+            viewer.hello(role=1)
+            assert viewer.auth()["role"] == 1
+            viewer.request_viewer()
+            viewers.append(viewer)
+        for viewer in viewers:
+            assert _wait_telem(viewer, lambda t: t.battery_pct == 88).battery_pct == 88
+        end = time.monotonic() + 2.0
+        stats = {}
+        while time.monotonic() < end:
+            stats = server.stats()
+            if (stats.get("viewer") or {}).get("count", 0) >= 2:
+                break
+            time.sleep(0.03)
+        assert stats["viewer"]["count"] >= 2
+        assert stats["session"]["claimed"] is True
+        assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+    finally:
+        for viewer in viewers:
+            viewer.close()
+        controller.close()
+
+
+def test_claim_retries_lost_caps(make_server):
+    """首个 CAPS 丢失：客户端重发 claim，服务端幂等重发 CAPS。"""
+    server = make_server(["--drop-caps", "1"])
+    client = _client(server)
+    client.connect()
+    assert client.caps["robot_id"]
+    assert _wait_stats(server, "caps_dropped").get("caps_dropped", 0) >= 1
+    client.close()
+
+
+@pytest.mark.motion
+def test_seq_threshold_forces_rekey(make_server):
+    """达到 seq_limit 时服务端结束旧会话；新 HELLO 使用新密钥。"""
+    server = make_server(["--seq-limit", "80", "--no-camera"])
+    client = _client(server)
+    client.connect()
+    stats = _wait_stats(server, "seq_rekey", timeout=5)
+    assert stats.get("seq_rekey", 0) >= 1
+    time.sleep(0.2)
+    fresh = _client(server)
+    fresh.connect()
+    assert fresh.caps["robot_id"]
+    fresh.close()
+    client.close()
+
+
+@pytest.mark.motion
+def test_handshake_retries_lost_acks(make_server):
+    """HELLO_ACK / AUTH_OK 丢失后，客户端重试、服务端幂等重发。"""
+    server = make_server(["--drop-hello-ack", "1", "--drop-auth-ok", "1"])
+    client = _client(server)
+    client.connect()
+    assert client.caps["robot_id"]
+    stats = _wait_stats(server, "hello_ack_dropped", timeout=2)
+    assert stats.get("hello_ack_dropped", 0) >= 1
+    assert stats.get("auth_ok_dropped", 0) >= 1
+    client.close()
+
+
 @pytest.mark.cts_id("CTS-C-01")
+@pytest.mark.motion
 def test_claim_without_arm_cannot_control(server):
     client = _client(server)
     client.hello()
@@ -278,6 +401,7 @@ def test_claim_without_arm_cannot_control(server):
 
 
 @pytest.mark.cts_id("CTS-C-02")
+@pytest.mark.motion
 def test_ttl_expired_frame_dropped(make_server):
     server = make_server(["--hold-next-ms", "250", "--ctrl-ttl-ms", "200", "--watchdog-ms", "600"])
     client = _client(server)
@@ -301,6 +425,7 @@ def test_ttl_expired_frame_dropped(make_server):
 
 
 @pytest.mark.cts_id("CTS-C-03")
+@pytest.mark.motion
 def test_out_of_range_and_bad_mode_rejected(server):
     client = _client(server)
     client.connect()
@@ -324,6 +449,7 @@ def test_out_of_range_and_bad_mode_rejected(server):
 # ---------- 安全 ----------
 
 @pytest.mark.cts_id("CTS-S-03")
+@pytest.mark.motion
 def test_watchdog_zero_and_requires_arm(server):
     client = _client(server)
     client.connect()
@@ -345,7 +471,51 @@ def test_watchdog_zero_and_requires_arm(server):
     client.close()
 
 
+@pytest.mark.motion
+def test_adapter_unhealthy_faults_and_blocks_arm(make_server):
+    """适配器健康失败：TELEM fault/fsm，arm 被拒，状态不得运动。"""
+    if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):
+        pytest.skip("--adapter-unhealthy is C++ mock only")
+    server = make_server(["--adapter-unhealthy"])
+    client = _client(server)
+    client.connect(arm=False)
+    t = _wait_telem(client, lambda x: x.fault_flags & 0x10)
+    assert t.fsm_state == 2  # 健康故障会锁存 ESTOP
+    assert t.fault_flags & 0x02
+    client.arm()
+    with pytest.raises(UrcError) as exc:
+        client.recv_type(frame.T_ERROR)
+    assert exc.value.code == ERR_ESTOP
+    assert _wait_stats(server, "adapter_unhealthy").get("adapter_unhealthy", 0) >= 1
+    client.send_ctrl([16384, 0, 0, 0])
+    assert abs(_wait_telem(client, lambda x: abs(x.x) < 1e-6).x) < 1e-6
+    client.close()
+
+
+@pytest.mark.motion
+def test_adapter_health_fault_while_armed(make_server):
+    """运行中健康故障：EVENT 0x0007、ESTOP 锁存、运动清零、arm 被拒。"""
+    if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):
+        pytest.skip("--adapter-unhealthy-after-ms is C++ mock only")
+    server = make_server(["--adapter-unhealthy-after-ms", "1500"])
+    client = _client(server)
+    client.connect()
+    client.send_ctrl([16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _recv_event(client, EVT_ADAPTER_FAULT, timeout=4.0)
+    t = _wait_telem(client, lambda x: x.fault_flags & 0x10)
+    assert t.fsm_state == 2
+    assert _wait_telem(client, lambda x: abs(x.x) < 1e-6).x == pytest.approx(0.0)
+    with pytest.raises(UrcError) as exc:
+        client.arm()
+        client.recv_type(frame.T_ERROR)
+    assert exc.value.code == ERR_ESTOP
+    assert _wait_stats(server, "adapter_unhealthy").get("adapter_unhealthy", 0) >= 1
+    client.close()
+
+
 @pytest.mark.cts_id("CTS-S-04")
+@pytest.mark.motion
 def test_estop_latch_and_two_step_reset(server):
     client = _client(server)
     client.connect()
@@ -366,6 +536,7 @@ def test_estop_latch_and_two_step_reset(server):
 
 
 @pytest.mark.cts_id("CTS-S-05")
+@pytest.mark.motion
 def test_replay_tamper_rejected(make_server):
     server = make_server(camera=True)
     client = _client(server)
@@ -387,6 +558,17 @@ def test_replay_tamper_rejected(make_server):
     client.arm()
     client.send_ctrl([16384, 0, 0, 0])
     assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    # 错误 session：密码学上合法但 session 不匹配的帧必须丢弃（且不能推进 replay 窗口）
+    bad_session_seq = (client.tx_seq + 1) & 0xFFFFFFFF
+    bad_session = frame.pack(
+        frame.Frame(frame.T_CTRL, messages.pack_ctrl(0, [32767, 0, 0, 0], [0], 1),
+                    session_id=client.session_id ^ 1, seq=bad_session_seq),
+        client.ctx, to_robot=True)
+    client.send_raw(bad_session)
+    time.sleep(0.1)
+    assert _wait_stats(server, "gate_drop", 1).get("gate_drop", 0) >= 1
+    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5  # 不得执行 2.0/清零
+
     # 跨流重放：同一方向全局 seq，CTRL 与 FEEDBACK 复用 seq
     seq = (client.tx_seq + 1) & 0xFFFFFFFF
     ctrl = messages.pack_ctrl(0, [16384, 0, 0, 0], [0], 1)
@@ -425,12 +607,31 @@ def test_replay_tamper_rejected(make_server):
     client.close()
 
 
+
+
+def test_session_params_not_seeded(make_server):
+    """--seed 只影响故障注入，不能影响 secret/session/robot_nonce。"""
+    if os.environ.get("URC_CTS_TARGET"):
+        pytest.skip("external target")
+    s1 = make_server(["--seed", "7"])
+    s2 = make_server(["--seed", "7"])
+    c1 = _client(s1)
+    c2 = _client(s2)
+    try:
+        a1 = c1.hello()
+        a2 = c2.hello()
+        assert a1.session_id != a2.session_id
+        assert a1.robot_nonce != a2.robot_nonce
+    finally:
+        c1.close()
+        c2.close()
+
 # ---------- 遥测 / 模型 / 视频 ----------
 
 @pytest.mark.cts_id("CTS-T-01")
 def test_telemetry_fields(server):
     client = _client(server)
-    client.connect()
+    client.connect(arm=False)
     t = _telem(client)
     assert 0 <= t.fsm_state <= 3
     assert t.remote_age_ms >= 0
@@ -441,20 +642,41 @@ def test_telemetry_fields(server):
 @pytest.mark.cts_id("CTS-M-01")
 def test_model_state(server):
     client = _client(server)
-    client.connect()
+    client.connect(arm=False)
     f = client.recv_type(frame.T_MODEL_STATE, timeout=2.0)
     st = messages.unpack_model_state(f.payload)
     expected = capmod.joint_order_hash(client.caps["model"]["joint_order"])
     assert st["joint_order_hash"] == expected
     assert st["joint_count"] == len(client.caps["model"]["joint_order"])
     assert st["flags"] & 0x04
+    # 声明了 joint_ranges 的 capability：Agent 发出的关节状态必须落在范围内
+    ranges = (client.caps.get("limits") or {}).get("joint_ranges")
+    if ranges:
+        assert len(ranges) == st["joint_count"]
+        for value, bounds in zip(st["joint_pos"], ranges):
+            assert bounds[0] - 1e-6 <= value <= bounds[1] + 1e-6, (value, bounds)
+    client.close()
+
+
+def test_model_state_root_pose(make_server):
+    """mock 根位姿钩子：root_pos/root_quat 必须原样进入 MODEL_STATE。"""
+    if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):
+        pytest.skip("root pose hooks are C++ mock only")
+    server = make_server(["--adapter-root-x", "0.4", "--adapter-root-yaw", "0.6"])
+    client = _client(server)
+    client.connect(arm=False)
+    st = messages.unpack_model_state(client.recv_type(frame.T_MODEL_STATE, timeout=2.0).payload)
+    assert st["root_pos"][0] == pytest.approx(0.4, abs=1e-5)
+    assert st["root_pos"][2] == pytest.approx(0.3, abs=1e-5)
+    assert st["root_quat"][0] == pytest.approx(math.cos(0.3), abs=1e-5)
+    assert st["root_quat"][3] == pytest.approx(math.sin(0.3), abs=1e-5)
     client.close()
 
 
 @pytest.mark.cts_id("CTS-V-01")
 def test_video_rgb888(video_server):
     client = _client(video_server)
-    client.connect()
+    client.connect(arm=False)
     caps = client.caps
     stream = caps["streams"][0]
     assert stream["codecs"] == ["rgb888"] and stream["res"] == [160, 120]
@@ -475,9 +697,71 @@ def test_video_rgb888(video_server):
 def test_stale_state_injection(make_server):
     server = make_server(["--stale-state"])
     client = _client(server)
-    client.connect()
+    client.connect(arm=False)
     end = time.monotonic() + 0.8
     while time.monotonic() < end:
         f = client.recv(timeout=end - time.monotonic())
         assert not (f and f.type == frame.T_MODEL_STATE), "stale-state should not send MODEL_STATE"
+    client.close()
+
+
+@pytest.mark.cts_id("CTS-M-02")
+def test_model_token_auto_ttl(make_server, tmp_path):
+    """CAPS 注入随机 token；TTL 前 200，过期后 401。"""
+    if os.environ.get("URC_CTS_TARGET"):
+        pytest.skip("model HTTP is a local mock/ref feature")
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    web_port = probe.getsockname()[1]
+    probe.close()
+    zip_path = tmp_path / "model.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+    server = make_server([
+        "--model-zip", str(zip_path), "--model-token-auto",
+        "--model-token-ttl", "2", "--web-port", str(web_port),
+    ])
+    client = _client(server)
+    ack = client.connect(arm=False)
+    assert ack.caps_hash == capmod.caps_hash(client.caps)
+    token = client.caps["model"]["token"]
+    assert len(token) == 32
+    url = f"http://127.0.0.1:{web_port}/api/v1/model/m20_piper.zip"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=2) as response:
+        assert response.status == 200
+    time.sleep(2.2)
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(req, timeout=2)
+    assert exc.value.code == 401
+    client.close()
+
+
+@pytest.mark.cts_id("CTS-M-03")
+def test_model_token_single_use(make_server, tmp_path):
+    """--model-token-uses 1：首次下载 200，第二次 401。"""
+    if os.environ.get("URC_CTS_TARGET"):
+        pytest.skip("model HTTP is a local mock/ref feature")
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    web_port = probe.getsockname()[1]
+    probe.close()
+    zip_path = tmp_path / "model.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+    server = make_server([
+        "--model-zip", str(zip_path), "--model-token-auto",
+        "--model-token-uses", "1", "--web-port", str(web_port),
+    ])
+    client = _client(server)
+    client.connect(arm=False)
+    token = client.caps["model"]["token"]
+    url = f"http://127.0.0.1:{web_port}/api/v1/model/m20_piper.zip"
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=2) as response:
+        assert response.status == 200
+        assert len(response.read()) > 0
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(req, timeout=2)
+    assert exc.value.code == 401
     client.close()
