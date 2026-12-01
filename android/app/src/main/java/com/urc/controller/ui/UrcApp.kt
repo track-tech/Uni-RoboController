@@ -8,20 +8,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.urc.controller.input.GamepadState
 
-/** 三页轻量导航，不引入 Navigation 库：连接 → 驾驶 ⇄ 模型。 */
+/** 轻量导航，不引入 Navigation 库：连接 → 驾驶 ⇄ 模型 → 3D 模型查看。 */
 enum class AppScreen {
     Connect,
     Drive,
     Model,
+    Viewer,
 }
 
 @Composable
-fun UrcApp(pad: GamepadState) {
-    var screenName by rememberSaveable { mutableStateOf(AppScreen.Connect.name) }
+fun UrcApp(
+    pad: GamepadState,
+    initialScreen: String? = null,
+    linkHost: String? = null,
+    linkPort: Int = 0,
+    linkSecret: String? = null,
+) {
+    var screenName by rememberSaveable {
+        mutableStateOf(
+            initialScreen?.takeIf { it in AppScreen.entries.map(AppScreen::name) }
+                ?: AppScreen.Connect.name,
+        )
+    }
     val screen = AppScreen.valueOf(screenName)
 
     BackHandler(enabled = screen != AppScreen.Connect) {
         screenName = when (screen) {
+            AppScreen.Viewer -> AppScreen.Model.name
             AppScreen.Model -> AppScreen.Drive.name
             else -> AppScreen.Connect.name
         }
@@ -39,6 +52,13 @@ fun UrcApp(pad: GamepadState) {
         AppScreen.Model -> ModelScreen(
             pad = pad,
             onBack = { screenName = AppScreen.Drive.name },
+            onOpenViewer = { screenName = AppScreen.Viewer.name },
+        )
+        AppScreen.Viewer -> ModelViewerScreen(
+            onBack = { screenName = AppScreen.Model.name },
+            autoHost = linkHost,
+            autoPort = linkPort,
+            autoSecretHex = linkSecret,
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.urc.controller.ui
 
+import java.util.Locale
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -228,7 +230,7 @@ private fun JointPanel(telemetry: RobotTelemetry, profile: RobotProfile, modifie
                         )
                     }
                     Text(
-                        String.format("%+.2f", joint.value),
+                        String.format(Locale.US, "%+.2f", joint.value),
                         color = if (joint.warn) Color(0xFFB4481F) else Color(0xFF2E2D2A),
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Bold,

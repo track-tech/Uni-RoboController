@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.urc.controller.input.GamepadState
+import com.urc.controller.ui.AppScreen
 import com.urc.controller.ui.UrcApp
 import com.urc.controller.ui.UrcTheme
 
@@ -27,9 +28,19 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         gamepad.refreshConnection()
+        // 调试入口：adb shell am start -n com.urc.controller/.MainActivity --es screen viewer
+        val initialScreen = if (intent?.getStringExtra("screen") == "viewer") {
+            AppScreen.Viewer.name
+        } else {
+            null
+        }
+        // 联调参数（仅本地调试）：--es host 10.0.2.2 --ei port 47800 --es secret <64 hex>
+        val linkHost = intent?.getStringExtra("host")
+        val linkPort = intent?.getIntExtra("port", 0) ?: 0
+        val linkSecret = intent?.getStringExtra("secret")
         setContent {
             UrcTheme {
-                UrcApp(gamepad)
+                UrcApp(gamepad, initialScreen, linkHost, linkPort, linkSecret)
             }
         }
     }

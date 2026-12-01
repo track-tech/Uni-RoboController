@@ -1,5 +1,7 @@
 package com.urc.controller.ui
 
+import java.util.Locale
+
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -294,7 +296,7 @@ private fun DrawScope.drawOvalShadow(cx: Float, cy: Float, width: Float) {
     )
 }
 
-private fun fmt(value: Float): String = String.format("%+.2f", value)
+private fun fmt(value: Float): String = String.format(Locale.US, "%+.2f", value)
 
 @Composable
 private fun DarkInfoChip(text: String, green: Boolean = false) {

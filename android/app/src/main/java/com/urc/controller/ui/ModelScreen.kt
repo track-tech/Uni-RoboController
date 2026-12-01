@@ -1,7 +1,10 @@
 package com.urc.controller.ui
 
+import java.util.Locale
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +48,7 @@ import com.urc.controller.input.GamepadState
  * 与驾驶页共用 [UrdfPanel] 和 [fakeTelemetry]；返回按钮或“驾驶”Tab 回到驾驶页。
  */
 @Composable
-fun ModelScreen(pad: GamepadState, onBack: () -> Unit) {
+fun ModelScreen(pad: GamepadState, onBack: () -> Unit, onOpenViewer: () -> Unit) {
     val tick = rememberTicker()
     val telemetry = fakeTelemetry(tick, pad)
     val profile = fakeRobotProfile
@@ -57,7 +60,7 @@ fun ModelScreen(pad: GamepadState, onBack: () -> Unit) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        ModelTopBar(profile, onBack)
+        ModelTopBar(profile, onBack, onOpenViewer)
         Row(
             Modifier
                 .weight(1f)
@@ -87,7 +90,7 @@ fun ModelScreen(pad: GamepadState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModelTopBar(profile: RobotProfile, onBack: () -> Unit) {
+private fun ModelTopBar(profile: RobotProfile, onBack: () -> Unit, onOpenViewer: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -103,6 +106,13 @@ private fun ModelTopBar(profile: RobotProfile, onBack: () -> Unit) {
         Text("已连接", color = UrcGreenInk, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(8.dp))
         Pill("◉ URDF 同步", bg = UrcGreenSoft, fg = UrcGreenInk)
+        Spacer(Modifier.width(6.dp))
+        Pill(
+            "打开 3D 模型 ›",
+            bg = UrcInk,
+            fg = Color.White,
+            modifier = Modifier.clickable(onClick = onOpenViewer),
+        )
         Spacer(Modifier.width(12.dp))
         UrcTabs(MainTab.Model) { tab ->
             if (tab == MainTab.Drive) onBack()
@@ -310,4 +320,4 @@ private fun BundleCard(profile: RobotProfile) {
     }
 }
 
-private fun fmt(value: Float): String = String.format("%+.2f", value)
+private fun fmt(value: Float): String = String.format(Locale.US, "%+.2f", value)

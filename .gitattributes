@@ -10,3 +10,6 @@
 *.zip binary
 *.mcap binary
 *.apk binary
+
+# 模型资产按原始字节保存（bundle hash 依赖字节）
+android/app/src/bundled/assets/** -text

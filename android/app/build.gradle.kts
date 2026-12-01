@@ -33,6 +33,18 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+
+    // 模型资产单独放在 src/bundled/assets；默认打包，-PexcludeM20Assets=true 时排除。
+    val excludeM20Assets = providers.gradleProperty("excludeM20Assets")
+        .orNull?.toBoolean() == true
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs(
+                listOf("src/main/assets") +
+                    if (excludeM20Assets) emptyList() else listOf("src/bundled/assets"),
+            )
+        }
+    }
 }
 
 dependencies {
@@ -46,4 +58,11 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation(project(":core:protocol"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(kotlin("test"))
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("urc.repoRoot", rootProject.projectDir.parentFile.absolutePath)
 }
