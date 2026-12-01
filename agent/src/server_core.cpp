@@ -1,8 +1,12 @@
 // Copyright (c) 2026-2027 zbc
 // C++ mock 服务端实现：发现/认证/会话/控制/遥测/模型/视频/看门狗/急停/注入。
 #include "urc/server_core.h"
+#include "urc/model_http.h"
 
 #include <openssl/evp.h>
+#include <openssl/rand.h>
+
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <chrono>
@@ -20,6 +24,15 @@
 #include "urc/wire.h"
 
 namespace urc {
+
+namespace {
+std::array<uint8_t, 32> caps_sha256(std::string_view data) {
+    std::array<uint8_t, 32> out{};
+    unsigned int len = 0;
+    EVP_Digest(data.data(), data.size(), out.data(), &len, EVP_sha256(), nullptr);
+    return out;
+}
+}  // namespace
 
 bool validate_model_state(const Capability& cap, const ModelStateView& state, std::string& err) {
     if (state.joint_pos.size() != cap.joint_order.size()) {
@@ -78,15 +91,19 @@ constexpr uint16_t kEvtArmed = 0x0003;
 constexpr uint16_t kEvtSessionExpired = 0x0004;
 constexpr uint16_t kEvtEstopReleased = 0x0005;
 constexpr uint16_t kEvtSafeTimeout = 0x0006;
+constexpr uint16_t kEvtAdapterFault = 0x0007;
 constexpr uint16_t kErrAuth = 0x0101;
 constexpr uint16_t kErrRole = 0x0103;
 constexpr uint16_t kErrRange = 0x0301;
 constexpr uint16_t kErrEstop = 0x0302;
 constexpr uint16_t kErrLocked = 0x0602;
 
-std::vector<uint8_t> random_bytes(size_t n, std::mt19937& rng) {    std::vector<uint8_t> out(n);
-    for (auto& b : out) b = static_cast<uint8_t>(rng() & 0xFF);
-    return out;
+/** 密码学随机数：secret/session_id/robot_nonce 必须用它，不能复用注入 RNG。 */
+void crypto_random(std::span<uint8_t> out) {
+    if (out.empty()) return;
+    if (RAND_bytes(out.data(), static_cast<int>(out.size())) != 1) {
+        throw std::runtime_error("RAND_bytes failed");
+    }
 }
 
 std::string base64(std::span<const uint8_t> data) {
@@ -113,6 +130,12 @@ UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter
     adapter_cfg.policy_name = config_.policy_name;
     adapter_cfg.seed = config_.seed;
     adapter_cfg.stall_ms = config_.adapter_stall_ms;
+    adapter_cfg.unhealthy = config_.adapter_unhealthy;
+    adapter_cfg.unhealthy_after_ms = config_.adapter_unhealthy_after_ms;
+    adapter_cfg.root_x = config_.adapter_root_x;
+    adapter_cfg.root_y = config_.adapter_root_y;
+    adapter_cfg.root_z = config_.adapter_root_z;
+    adapter_cfg.root_yaw = config_.adapter_root_yaw;
     if (!runtime_->start(adapter_cfg, error)) throw std::runtime_error("adapter init failed: " + error);
     cap_ = &runtime_->capability();
     auto meta = runtime_->model_meta();
@@ -143,9 +166,7 @@ uint32_t UrcServer::next_random() {
 }
 
 bool UrcServer::load_secret() {
-    std::mt19937 rng(static_cast<uint32_t>(std::random_device{}()));
-    auto bytes = random_bytes(32, rng);
-    std::memcpy(secret_.data(), bytes.data(), secret_.size());
+    crypto_random(secret_);
     if (config_.secret_file.empty()) {
         std::cout << "URCPAIR:" << base64(secret_) << std::endl;
         return true;
@@ -162,6 +183,10 @@ bool UrcServer::load_secret() {
     if (!out) return false;
     out.write(reinterpret_cast<const char*>(secret_.data()), secret_.size());
     out.close();
+    // 自动生成的配对秘密只允许属主读写（0600）。
+    if (::chmod(config_.secret_file.c_str(), S_IRUSR | S_IWUSR) != 0) {
+        std::cerr << "[mock] warning: chmod 0600 failed for " << config_.secret_file << std::endl;
+    }
     std::cout << "URCPAIR:" << base64(secret_) << std::endl;
     return true;
 }
@@ -193,6 +218,7 @@ bool UrcServer::drop_or_corrupt(std::vector<uint8_t>& raw) {
 
 void UrcServer::send(uint8_t type, std::span<const uint8_t> payload, uint8_t flags, uint8_t stream,
                       std::optional<net::Address> to, bool encrypt) {
+    if (tx_seq_ >= 0xFFFFFFFFu) return;  // 绝不允许 nonce 回绕
     net::Address target = to.value_or(peer_);
     if (!to.has_value() && !has_peer_) return;
     Frame frame;
@@ -206,6 +232,58 @@ void UrcServer::send(uint8_t type, std::span<const uint8_t> payload, uint8_t fla
     auto raw = pack_frame(frame, (encrypt && has_ctx_) ? &ctx_ : nullptr, false);
     if (!drop_or_corrupt(raw)) return;
     if (ctrl_.send(target, raw)) ++stats_.tx_frames;
+}
+
+void UrcServer::send_viewer(ViewerSession& session, uint8_t type,
+                            std::span<const uint8_t> payload, uint8_t flags,
+                            uint8_t stream, bool encrypt) {
+    if (!session.active || session.tx_seq >= 0xFFFFFFFFu) return;
+    Frame frame;
+    frame.type = type;
+    frame.flags = flags;
+    frame.stream = stream;
+    frame.session_id = session.session_id;
+    frame.seq = ++session.tx_seq;
+    frame.ts_us = net::now_us();
+    frame.payload.assign(payload.begin(), payload.end());
+    auto raw = pack_frame(frame, (encrypt && session.authenticated) ? &session.ctx : nullptr, false);
+    if (drop_or_corrupt(raw)) {
+        if (ctrl_.send(session.peer, raw)) ++stats_.tx_frames;
+    }
+}
+
+void UrcServer::send_viewer_error(ViewerSession& session, uint16_t code, const std::string& message) {
+    if (!session.active) return;
+    ErrorMsg err{code, message};
+    auto payload = pack_error(err);
+    send_viewer(session, kError, payload, 0, kStreamCtrl, session.authenticated);
+}
+
+void UrcServer::broadcast_viewer(uint8_t type, std::span<const uint8_t> payload,
+                                 uint8_t flags, uint8_t stream) {
+    for (auto& session : viewers_) {
+        if (session.ready) {
+            send_viewer(session, type, payload, flags, stream);
+            ++stats_.viewer_broadcasts;
+        }
+    }
+}
+
+UrcServer::ViewerSession* UrcServer::find_viewer(const net::Address& peer) {
+    for (auto& session : viewers_) {
+        if (session.active && session.peer == peer) return &session;
+    }
+    return nullptr;
+}
+
+UrcServer::ViewerSession* UrcServer::acquire_viewer(const net::Address& peer) {
+    if (auto* existing = find_viewer(peer)) return existing;
+    if (static_cast<int>(viewers_.size()) >= config_.max_viewers) return nullptr;
+    viewers_.emplace_back();
+    auto& session = viewers_.back();
+    session.active = true;
+    session.peer = peer;
+    return &session;
 }
 
 void UrcServer::send_error(uint16_t code, const std::string& message,
@@ -230,15 +308,86 @@ void UrcServer::send_error(uint16_t code, const std::string& message,
 void UrcServer::send_event(uint16_t code, uint8_t level, const std::string& message) {
     if (!authenticated_) return;
     Event ev{code, level, message};
-    send(kEvent, pack_event(ev));
+    auto payload = pack_event(ev);
+    send(kEvent, payload);
+    broadcast_viewer(kEvent, payload);
+}
+
+void UrcServer::send_hello_ack(const net::Address& to) {
+    if (config_.drop_hello_ack > 0) {
+        --config_.drop_hello_ack;
+        ++stats_.hello_ack_dropped;
+        return;
+    }
+    HelloAck ack;
+    ack.session_id = session_id_;
+    ack.robot_id = cap_->robot_id;
+    ack.robot_name = cap_->name;
+    ack.form = cap_->form;
+    ack.robot_nonce = robot_nonce_;
+    ack.caps_hash = caps_hash();
+    ack.ctrl_port = config_.ctrl_port;
+    ack.video_port = 0;
+    ack.depth_port = 0;
+    ack.map_port = 0;
+    ack.web_port = config_.web_port;
+    ack.auth_required = 1;
+    send(kHelloAck, pack_hello_ack(ack), 0, kStreamCtrl, to, false);
+}
+
+void UrcServer::send_viewer_hello_ack(ViewerSession& session) {
+    HelloAck ack;
+    ack.session_id = session.session_id;
+    ack.robot_id = cap_->robot_id;
+    ack.robot_name = cap_->name;
+    ack.form = cap_->form;
+    ack.robot_nonce = session.robot_nonce;
+    ack.caps_hash = caps_hash();
+    ack.ctrl_port = config_.ctrl_port;
+    ack.video_port = 0;
+    ack.depth_port = 0;
+    ack.map_port = 0;
+    ack.web_port = config_.web_port;
+    ack.auth_required = 1;
+    send_viewer(session, kHelloAck, pack_hello_ack(ack), 0, kStreamCtrl, false);
+}
+
+void UrcServer::send_auth_ok(uint8_t role, const net::Address& to) {
+    if (config_.drop_auth_ok > 0) {
+        --config_.drop_auth_ok;
+        ++stats_.auth_ok_dropped;
+        return;
+    }
+    send(kAuthOk, pack_auth_ok(role, ctx_.key_confirm, net::now_us()), 0, kStreamCtrl, to, false);
 }
 
 void UrcServer::send_caps() {
+    if (config_.drop_caps > 0) {
+        --config_.drop_caps;
+        ++stats_.caps_dropped;
+        return;
+    }
+    const auto& caps = caps_json();
     auto payload = pack_caps_raw(std::span<const uint8_t>(
-        reinterpret_cast<const uint8_t*>(cap_->canonical_json.data()), cap_->canonical_json.size()));
+        reinterpret_cast<const uint8_t*>(caps.data()), caps.size()));
     auto parts = fragment_payload(payload, 1190, 0x1000);
     for (size_t i = 0; i < parts.size(); ++i) {
         send(kCaps, parts[i], i + 1 == parts.size() ? kFlagLastFrag : 0, kStreamConfig);
+    }
+}
+
+void UrcServer::send_caps_viewer(ViewerSession& session) {
+    if (config_.drop_caps > 0) {
+        --config_.drop_caps;
+        ++stats_.caps_dropped;
+        return;
+    }
+    const auto& caps = caps_json();
+    auto payload = pack_caps_raw(std::span<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(caps.data()), caps.size()));
+    auto parts = fragment_payload(payload, 1190, 0x2000);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        send_viewer(session, kCaps, parts[i], i + 1 == parts.size() ? kFlagLastFrag : 0, kStreamConfig);
     }
 }
 
@@ -247,7 +396,7 @@ void UrcServer::send_telem() {
     Telemetry t;
     t.seq = ++telem_seq_;
     t.ts_us = net::now_us();
-    t.fsm_state = estop_latched_ ? 2 : ((adapter_stalled_ || state_invalid_) ? 3 : (armed_ ? 1 : 0));
+    t.fsm_state = estop_latched_ ? 2 : ((adapter_stalled_ || adapter_unhealthy_ || state_invalid_) ? 3 : (armed_ ? 1 : 0));
     t.fault_flags = fault_flags();
     t.battery_pct = view.battery_pct;
     t.x = view.x;
@@ -255,7 +404,9 @@ void UrcServer::send_telem() {
     t.yaw = view.yaw;
     t.policy_name = view.policy_name;
     t.remote_age_ms = last_ctrl_ms_ ? static_cast<uint32_t>(monotonic_ms() - last_ctrl_ms_) : 9999;
-    send(kTelem, pack_telem(t), 0, kStreamTelemetry);
+    auto payload = pack_telem(t);
+    send(kTelem, payload, 0, kStreamTelemetry);
+    broadcast_viewer(kTelem, payload, 0, kStreamTelemetry);
 }
 
 void UrcServer::send_model() {
@@ -275,7 +426,9 @@ void UrcServer::send_model() {
     s.root_pos = {view.root_pos[0], view.root_pos[1], view.root_pos[2]};
     s.root_quat = {view.root_quat[0], view.root_quat[1], view.root_quat[2], view.root_quat[3]};
     s.joint_pos = std::move(view.joint_pos);
-    send(kModelState, pack_model_state(s), 0, kStreamTelemetry);
+    auto payload = pack_model_state(s);
+    send(kModelState, payload, 0, kStreamTelemetry);
+    broadcast_viewer(kModelState, payload, 0, kStreamTelemetry);
 }
 
 void UrcServer::send_video() {
@@ -332,7 +485,7 @@ void UrcServer::handle_discovery(const net::Datagram& datagram) {
     ann.depth_port = 0;
     ann.map_port = 0;
     ann.web_port = config_.web_port;
-    ann.caps_hash = cap_->caps_hash;
+    ann.caps_hash = caps_hash();
     ann.pair_state = authenticated_ ? 1 : 0;
     auto raw = pack_announce(ann);
     discovery_.send(datagram.from, raw);
@@ -346,6 +499,7 @@ void UrcServer::handle_datagram(const net::Datagram& datagram) {
         return;
     }
     bool encrypted = (data[6] & kFlagEncrypted) != 0;
+    last_datagram_ms_ = monotonic_ms();
     try {
         if (!encrypted) {
             auto frame = unpack_frame(data);
@@ -356,11 +510,29 @@ void UrcServer::handle_datagram(const net::Datagram& datagram) {
             }
             return;
         }
+        if (auto* viewer = find_viewer(datagram.from); viewer && viewer->authenticated) {
+            auto frame = unpack_frame(data, &viewer->ctx, false);
+            if (frame.session_id != viewer->session_id) {
+                ++stats_.gate_drop;
+                return;
+            }
+            if (!viewer->replay.accept(frame.seq)) {
+                ++stats_.replay_drop;
+                return;
+            }
+            viewer->last_rx_ms = monotonic_ms();
+            on_viewer_encrypted(*viewer, frame, datagram.from);
+            return;
+        }
         if (!authenticated_ || !has_ctx_ || datagram.from != peer_) {
             ++stats_.gate_drop;
             return;
         }
         auto frame = unpack_frame(data, &ctx_, false);
+        if (frame.session_id != session_id_) {
+            ++stats_.gate_drop;
+            return;
+        }
         if (!client_replay_.accept(frame.seq)) {
             ++stats_.replay_drop;
             return;
@@ -387,9 +559,23 @@ void UrcServer::handle_datagram(const net::Datagram& datagram) {
 
 void UrcServer::handle_plain(const Frame& frame, const net::Address& from) {
     if (frame.type == kHello) {
-        on_hello(frame, from);
+        Hello hello;
+        try {
+            hello = unpack_hello(frame.payload);
+        } catch (const std::exception&) {
+            return;
+        }
+        if (hello.role == 1) {
+            on_viewer_hello(frame, from);
+        } else {
+            on_hello(frame, from);
+        }
     } else if (frame.type == kAuth) {
-        on_auth(frame, from);
+        if (find_viewer(from)) {
+            on_viewer_auth(frame, from);
+        } else {
+            on_auth(frame, from);
+        }
     }
 }
 
@@ -415,32 +601,28 @@ void UrcServer::on_hello(const Frame& frame, const net::Address& from) {
         send_error(0x0201, "protocol major mismatch", from, true);
         return;
     }
+    if (pending_ && has_peer_ && peer_ == from && app_nonce_ == hello.app_nonce &&
+        session_id_ != 0) {
+        send_hello_ack(from);
+        return;
+    }
     reset_session(true);
     has_peer_ = true;
     peer_ = from;
     pending_ = true;
     pending_since_ms_ = monotonic_ms();
-    session_id_ = next_random();
+    std::array<uint8_t, 4> sid{};
+    crypto_random(sid);
+    session_id_ = static_cast<uint32_t>(sid[0]) | static_cast<uint32_t>(sid[1]) << 8 |
+                  static_cast<uint32_t>(sid[2]) << 16 | static_cast<uint32_t>(sid[3]) << 24;
+    if (session_id_ == 0) session_id_ = 1;
     app_nonce_ = hello.app_nonce;
-    auto rng = std::mt19937(next_random());
-    auto rn = random_bytes(16, rng);
-    std::memcpy(robot_nonce_.data(), rn.data(), robot_nonce_.size());
+    std::array<uint8_t, kNonceLen> rn{};
+    crypto_random(rn);
+    robot_nonce_ = rn;
     ctx_ = CryptoContext::derive(secret_, app_nonce_, robot_nonce_);
     has_ctx_ = true;
-    HelloAck ack;
-    ack.session_id = session_id_;
-    ack.robot_id = cap_->robot_id;
-    ack.robot_name = cap_->name;
-    ack.form = cap_->form;
-    ack.robot_nonce = robot_nonce_;
-    ack.caps_hash = cap_->caps_hash;
-    ack.ctrl_port = config_.ctrl_port;
-    ack.video_port = 0;
-    ack.depth_port = 0;
-    ack.map_port = 0;
-    ack.web_port = config_.web_port;
-    ack.auth_required = 1;
-    send(kHelloAck, pack_hello_ack(ack), 0, kStreamCtrl, from, false);
+    send_hello_ack(from);
 }
 
 void UrcServer::on_auth(const Frame& frame, const net::Address& from) {
@@ -448,6 +630,22 @@ void UrcServer::on_auth(const Frame& frame, const net::Address& from) {
     auto locked = lock_until_ms_.find(from.key());
     if (locked != lock_until_ms_.end() && now < locked->second) {
         send_error(kErrLocked, "auth locked", from, false);
+        return;
+    }
+    if (authenticated_ && has_peer_ && peer_ == from && frame.session_id == session_id_) {
+        // AUTH_OK 丢失后的重复 AUTH：重新校验 proof 后幂等重发
+        Auth duplicate;
+        try {
+            duplicate = unpack_auth(frame.payload);
+        } catch (const std::exception&) {
+            return;
+        }
+        auto want = auth_proof(secret_, app_nonce_, robot_nonce_, session_id_);
+        if (std::memcmp(duplicate.proof.data(), want.data(), want.size()) != 0) {
+            ++stats_.auth_fail;
+            return;
+        }
+        send_auth_ok(0, from);
         return;
     }
     if (!pending_ || !has_peer_ || !(peer_ == from) || frame.session_id != session_id_) {
@@ -476,7 +674,169 @@ void UrcServer::on_auth(const Frame& frame, const net::Address& from) {
     pending_ = false;
     auth_failures_.erase(from.key());
     last_rx_ms_ = now;
-    send(kAuthOk, pack_auth_ok(0, ctx_.key_confirm, net::now_us()), 0, kStreamCtrl, from, false);
+    send_auth_ok(0, from);
+}
+
+void UrcServer::on_viewer_hello(const Frame& frame, const net::Address& from) {
+    uint64_t now = monotonic_ms();
+    auto& hellos = hello_times_[from.key()];
+    hellos.erase(std::remove_if(hellos.begin(), hellos.end(),
+                                [now](uint64_t t) { return now - t > 1000; }),
+                 hellos.end());
+    if (hellos.size() >= 10) return;
+    hellos.push_back(now);
+    Hello hello;
+    try {
+        hello = unpack_hello(frame.payload);
+    } catch (const std::exception&) {
+        return;
+    }
+    if (hello.proto_major != 1) {
+        send_error(0x0201, "protocol major mismatch", from, true);
+        return;
+    }
+    if (hello.role != 1) {
+        send_error(kErrRole, "viewer role required", from, true);
+        return;
+    }
+    if (auto* existing = find_viewer(from);
+        existing && existing->pending && existing->app_nonce == hello.app_nonce &&
+        existing->session_id != 0) {
+        send_viewer_hello_ack(*existing);
+        return;
+    }
+    auto* acquired = acquire_viewer(from);
+    if (acquired == nullptr) {
+        send_error(kErrRole, "viewer capacity", from, true);
+        return;
+    }
+    reset_viewer(*acquired);
+    auto& v = *acquired;
+    v.active = true;
+    v.pending = true;
+    v.peer = from;
+    v.pending_since_ms = now;
+    std::array<uint8_t, 4> sid{};
+    crypto_random(sid);
+    v.session_id = static_cast<uint32_t>(sid[0]) | static_cast<uint32_t>(sid[1]) << 8 |
+                   static_cast<uint32_t>(sid[2]) << 16 | static_cast<uint32_t>(sid[3]) << 24;
+    if (v.session_id == 0) v.session_id = 1;
+    v.app_nonce = hello.app_nonce;
+    std::array<uint8_t, kNonceLen> rn{};
+    crypto_random(rn);
+    v.robot_nonce = rn;
+    v.ctx = CryptoContext::derive(secret_, v.app_nonce, v.robot_nonce);
+    send_viewer_hello_ack(v);
+}
+
+void UrcServer::on_viewer_auth(const Frame& frame, const net::Address& from) {
+    uint64_t now = monotonic_ms();
+    auto locked = lock_until_ms_.find(from.key());
+    if (locked != lock_until_ms_.end() && now < locked->second) {
+        send_error(kErrLocked, "auth locked", from, false);
+        return;
+    }
+    auto* vp = find_viewer(from);
+    if (vp != nullptr && vp->authenticated && frame.session_id == vp->session_id) {
+        Auth duplicate;
+        try {
+            duplicate = unpack_auth(frame.payload);
+        } catch (const std::exception&) {
+            return;
+        }
+        auto want = auth_proof(secret_, vp->app_nonce, vp->robot_nonce, vp->session_id);
+        if (std::memcmp(duplicate.proof.data(), want.data(), want.size()) != 0) {
+            ++stats_.auth_fail;
+            return;
+        }
+        send_viewer(*vp, kAuthOk, pack_auth_ok(1, vp->ctx.key_confirm, net::now_us()),
+                    0, kStreamCtrl, false);
+        return;
+    }
+    if (vp == nullptr || !vp->active || !vp->pending ||
+        frame.session_id != vp->session_id) {
+        ++stats_.gate_drop;
+        return;
+    }
+    auto& v = *vp;
+    Auth auth;
+    try {
+        auth = unpack_auth(frame.payload);
+    } catch (const std::exception&) {
+        return;
+    }
+    auto want = auth_proof(secret_, v.app_nonce, v.robot_nonce, v.session_id);
+    if (std::memcmp(auth.proof.data(), want.data(), want.size()) != 0) {
+        ++stats_.auth_fail;
+        uint32_t& count = auth_failures_[from.key()];
+        ++count;
+        if (count >= 5) {
+            lock_until_ms_[from.key()] = now + 30000;
+            ++stats_.lockout;
+        }
+        send_error(kErrAuth, "auth failed", from, false);
+        return;
+    }
+    v.authenticated = true;
+    v.pending = false;
+    v.last_rx_ms = now;
+    auth_failures_.erase(from.key());
+    send_viewer(v, kAuthOk, pack_auth_ok(1, v.ctx.key_confirm, net::now_us()),
+                0, kStreamCtrl, false);
+}
+
+void UrcServer::on_viewer_encrypted(ViewerSession& session, const Frame& frame,
+                                    const net::Address& from) {
+    if (!session.authenticated || !(session.peer == from)) {
+        ++stats_.gate_drop;
+        return;
+    }
+    switch (frame.type) {
+        case kSessionCtrl: {
+            uint8_t action = 0;
+            try {
+                action = unpack_session_ctrl(frame.payload);
+            } catch (const std::exception&) {
+                return;
+            }
+            if (action == kActViewer) {
+                session.ready = true;
+                send_caps_viewer(session);
+            } else {
+                send_viewer_error(session, kErrRole, "viewer read-only");
+            }
+            break;
+        }
+        case kPing:
+            send_viewer(session, kPong, frame.payload, 0, kStreamCtrl, true);
+            break;
+        case kFeedback:
+            ++stats_.viewer_feedback;
+            break;
+        case kCtrl:
+        case kEstop:
+            ++stats_.gate_drop;  // viewer 不得控制
+            break;
+        default:
+            ++stats_.invalid_ctrl;
+            break;
+    }
+}
+
+void UrcServer::reset_viewer(ViewerSession& session) {
+    session.active = false;
+    session.pending = false;
+    session.authenticated = false;
+    session.ready = false;
+    session.peer = net::Address{};
+    session.session_id = 0;
+    session.app_nonce.fill(0);
+    session.robot_nonce.fill(0);
+    session.ctx = CryptoContext{};
+    session.replay = ReplayWindow(2048);
+    session.pending_since_ms = 0;
+    session.last_rx_ms = 0;
+    session.tx_seq = 0;
 }
 
 void UrcServer::handle_encrypted(const Frame& frame, const net::Address& from) {
@@ -508,7 +868,8 @@ void UrcServer::on_session_ctrl(const Frame& frame) {
     switch (action) {
         case kActClaim:
             if (claimed_) {
-                send_error(kErrRole, "controller occupied");
+                // 同一 controller 重复 claim：幂等重发 CAPS（弱网丢包重试）
+                send_caps();
                 return;
             }
             claimed_ = true;
@@ -528,6 +889,10 @@ void UrcServer::on_session_ctrl(const Frame& frame) {
         case kActArm:
             if (!claimed_) {
                 send_error(kErrRole, "claim required");
+                return;
+            }
+            if (adapter_unhealthy_) {
+                send_error(kErrEstop, "adapter unhealthy");
                 return;
             }
             if (estop_latched_) {
@@ -556,6 +921,12 @@ void UrcServer::on_session_ctrl(const Frame& frame) {
 }
 
 void UrcServer::on_ctrl(const Frame& frame) {
+    // TTL 覆盖正常路径（不再只在 --hold-next-ms 注入时检查）
+    if (last_datagram_ms_ != 0 &&
+        monotonic_ms() - last_datagram_ms_ > static_cast<uint64_t>(config_.ctrl_ttl_ms)) {
+        ++stats_.ttl_dropped;
+        return;
+    }
     if (!claimed_ || !armed_ || estop_latched_) {
         ++stats_.invalid_ctrl;
         runtime_->safe(SafeAction::kZero);
@@ -646,6 +1017,7 @@ void UrcServer::reset_session(bool keep_estop) {
     watchdog_fired_ = false;
     adapter_stalled_ = false;
     safe_pending_ = false;
+    tx_seq_ = 0;
     runtime_->disarm();
     runtime_->safe(SafeAction::kZero);
 }
@@ -655,6 +1027,7 @@ uint16_t UrcServer::fault_flags() const {
     if (watchdog_fired_) flags |= 0x0001;
     if (estop_latched_) flags |= 0x0002;
     if (adapter_stalled_) flags |= 0x0010;      // bit4 adapter_fault/stall
+    if (adapter_unhealthy_) flags |= 0x0010;    // bit4 adapter health failure
     if (state_invalid_) flags |= 0x0010;        // bit4 输出契约错误
     if (safe_pending_) flags |= 0x0020;         // bit5 safe_action_pending
     return flags;
@@ -672,6 +1045,40 @@ void UrcServer::tick() {
         send_event(kEvtSessionExpired, 1, "session expired");
         ++stats_.sessions_expired;
         reset_session(true);
+    }
+    if (authenticated_ && tx_seq_ >= config_.seq_limit) {
+        ++stats_.seq_rekey;
+        send_event(kEvtSessionExpired, 1, "seq rekey required");
+        reset_session(true);
+    }
+    for (auto it = viewers_.begin(); it != viewers_.end();) {
+        const bool rekey = it->authenticated && it->tx_seq >= config_.seq_limit;
+        const bool expired = rekey ||
+            (it->pending && now - it->pending_since_ms >
+                                static_cast<uint64_t>(config_.session_timeout_ms)) ||
+            (it->authenticated && now - it->last_rx_ms >
+                                      static_cast<uint64_t>(config_.session_timeout_ms));
+        if (rekey) ++stats_.seq_rekey;
+        if (expired) {
+            it = viewers_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    const auto health = runtime_->health();
+    if (!health.ok) {
+        if (!adapter_unhealthy_) {
+            adapter_unhealthy_ = true;
+            ++stats_.adapter_unhealthy;
+            // 健康故障：清 arm、锁存急停、执行阻尼；恢复后仍需两步复位
+            estop_latched_ = true;
+            armed_ = false;
+            runtime_->disarm();
+            runtime_->safe(SafeAction::kDamping);
+            if (claimed_) send_event(kEvtAdapterFault, 1, "adapter unhealthy: " + health.detail);
+        }
+    } else {
+        adapter_unhealthy_ = false;
     }
     if (runtime_->stalled(50) && !adapter_stalled_) {
         adapter_stalled_ = true;
@@ -702,7 +1109,9 @@ void UrcServer::tick() {
         runtime_->safe(SafeAction::kZero);
         send_event(kEvtWatchdog, 1, "watchdog: zero speed");
     }
-    if (authenticated_) {
+    const bool viewer_ready = std::any_of(viewers_.begin(), viewers_.end(),
+                                          [](const ViewerSession& v) { return v.ready; });
+    if (authenticated_ || viewer_ready) {
         if (now >= next_telem_ms_) {
             next_telem_ms_ = now + 50;
             send_telem();
@@ -735,9 +1144,21 @@ void UrcServer::write_stats() {
         {"watchdog", stats_.watchdog}, {"estop", stats_.estop},
         {"sessions_expired", stats_.sessions_expired}, {"dropped_tx", stats_.dropped_tx},
         {"corrupt_tx", stats_.corrupt_tx}, {"adapter_stall", stats_.adapter_stall},
+        {"adapter_unhealthy", stats_.adapter_unhealthy},
+        {"caps_dropped", stats_.caps_dropped}, {"seq_rekey", stats_.seq_rekey},
+        {"hello_ack_dropped", stats_.hello_ack_dropped},
+        {"auth_ok_dropped", stats_.auth_ok_dropped},
+        {"viewer_broadcasts", stats_.viewer_broadcasts},
+        {"viewer_feedback", stats_.viewer_feedback},
         {"safe_timeout", stats_.safe_timeout},
         {"session", {{"authenticated", authenticated_}, {"claimed", claimed_}, {"armed", armed_},
                      {"estop_latched", estop_latched_}, {"pending", pending_}}},
+        {"viewer", {{"active", !viewers_.empty()},
+                    {"authenticated", std::any_of(viewers_.begin(), viewers_.end(),
+                        [](const ViewerSession& v) { return v.authenticated; })},
+                    {"ready", std::any_of(viewers_.begin(), viewers_.end(),
+                        [](const ViewerSession& v) { return v.ready; })},
+                    {"count", viewers_.size()}}},
     };
     std::string tmp = config_.stats_file + ".tmp";
     std::ofstream out(tmp);
@@ -750,9 +1171,52 @@ void UrcServer::write_stats() {
 // ---------- main loop ----------
 
 int UrcServer::run() {
+    if (config_.model_token_auto) {
+        std::vector<uint8_t> raw(16);
+        crypto_random(raw);
+        static const char* kHex = "0123456789abcdef";
+        model_token_.resize(raw.size() * 2);
+        for (size_t i = 0; i < raw.size(); ++i) {
+            model_token_[i * 2] = kHex[raw[i] >> 4];
+            model_token_[i * 2 + 1] = kHex[raw[i] & 0x0F];
+        }
+        try {
+            auto json = nlohmann::json::parse(cap_->canonical_json);
+            if (!json.contains("model") || !json["model"].is_object()) {
+                json["model"] = nlohmann::json::object();
+            }
+            json["model"]["token"] = model_token_;
+            caps_json_override_ = json.dump();
+            auto digest = caps_sha256(caps_json_override_);
+            caps_hash_override_ = static_cast<uint32_t>(digest[0]) |
+                                  static_cast<uint32_t>(digest[1]) << 8 |
+                                  static_cast<uint32_t>(digest[2]) << 16 |
+                                  static_cast<uint32_t>(digest[3]) << 24;
+        } catch (const std::exception& e) {
+            std::cerr << "[mock] token inject failed: " << e.what() << std::endl;
+            return 2;
+        }
+        if (config_.model_token_ttl_ms > 0) {
+            model_token_expires_ms_ = monotonic_ms() + config_.model_token_ttl_ms;
+        }
+    }
+    std::unique_ptr<ModelHttpServer> model_http;
+    if (!config_.model_zip.empty()) {
+        const std::string& token = config_.model_token_auto ? model_token_ : config_.model_token;
+        model_http = std::make_unique<ModelHttpServer>(
+            config_.bind, config_.web_port, config_.model_zip, config_.model_route,
+            config_.model_cert, config_.model_key, token,
+            config_.model_token_auto ? model_token_expires_ms_ : 0,
+            config_.model_token_uses);
+        std::string err;
+        if (!model_http->start(err)) {
+            std::cerr << "[mock] model http: " << err << std::endl;
+            return 2;
+        }
+    }
     std::cout << "[mock] ctrl=" << config_.bind << ":" << config_.ctrl_port
               << " discovery=" << config_.discovery_port << " caps_hash=0x" << std::hex
-              << cap_->caps_hash << std::dec << " joints=" << cap_->joint_order.size() << std::endl;
+              << caps_hash() << std::dec << " joints=" << cap_->joint_order.size() << std::endl;
     write_stats();
     next_telem_ms_ = next_model_ms_ = next_video_ms_ = next_stats_ms_ = monotonic_ms();
     while (!stop_ || !stop_->load()) {
@@ -763,6 +1227,7 @@ int UrcServer::run() {
         }
         tick();
     }
+    if (model_http) model_http->stop();
     runtime_->safe(SafeAction::kZero);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     runtime_->stop();

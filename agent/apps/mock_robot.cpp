@@ -64,6 +64,25 @@ int main(int argc, char** argv) {
             else if (arg == "--hold-next-ms") { config.hold_next_ms = std::stoi(next("--hold-next-ms")); saw_injection = true; }
             else if (arg == "--corrupt-aead") { config.corrupt_aead = std::stod(next("--corrupt-aead")); saw_injection = true; }
             else if (arg == "--adapter-stall-ms") { config.adapter_stall_ms = std::stoi(next("--adapter-stall-ms")); saw_injection = true; }
+            else if (arg == "--adapter-unhealthy") { config.adapter_unhealthy = true; saw_injection = true; }
+            else if (arg == "--adapter-unhealthy-after-ms") { config.adapter_unhealthy_after_ms = std::stoi(next("--adapter-unhealthy-after-ms")); saw_injection = true; }
+            else if (arg == "--adapter-root-yaw") config.adapter_root_yaw = std::stof(next("--adapter-root-yaw"));
+            else if (arg == "--adapter-root-x") config.adapter_root_x = std::stof(next("--adapter-root-x"));
+            else if (arg == "--adapter-root-z") config.adapter_root_z = std::stof(next("--adapter-root-z"));
+            else if (arg == "--max-viewers") config.max_viewers = std::stoi(next("--max-viewers"));
+            else if (arg == "--drop-caps") { config.drop_caps = std::stoi(next("--drop-caps")); saw_injection = true; }
+            else if (arg == "--seq-limit") { config.seq_limit = static_cast<uint32_t>(std::stoul(next("--seq-limit"))); saw_injection = true; }
+            else if (arg == "--drop-hello-ack") { config.drop_hello_ack = std::stoi(next("--drop-hello-ack")); saw_injection = true; }
+            else if (arg == "--drop-auth-ok") { config.drop_auth_ok = std::stoi(next("--drop-auth-ok")); saw_injection = true; }
+            else if (arg == "--model-zip") config.model_zip = next("--model-zip");
+            else if (arg == "--tls-cert") config.model_cert = next("--tls-cert");
+            else if (arg == "--tls-key") config.model_key = next("--tls-key");
+            else if (arg == "--model-token") config.model_token = next("--model-token");
+            else if (arg == "--model-token-auto") config.model_token_auto = true;
+            else if (arg == "--model-token-ttl") {
+                config.model_token_ttl_ms = static_cast<uint64_t>(std::stod(next("--model-token-ttl")) * 1000);
+            }
+            else if (arg == "--model-token-uses") config.model_token_uses = std::stoi(next("--model-token-uses"));
             else if (arg == "--seed") config.seed = static_cast<uint32_t>(std::stoul(next("--seed")));
             else if (arg == "--watchdog-ms") config.watchdog_ms = std::stoi(next("--watchdog-ms"));
             else if (arg == "--ctrl-ttl-ms") config.ctrl_ttl_ms = std::stoi(next("--ctrl-ttl-ms"));

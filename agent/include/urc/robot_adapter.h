@@ -23,6 +23,9 @@ struct AdapterConfig {
     std::string policy_name = "sim";
     uint32_t seed = 0xC0FFEEu;
     int stall_ms = 0;  // test hook: block first apply_command
+    bool unhealthy = false;  // test hook: health().ok=false
+    int unhealthy_after_ms = 0;  // test hook: health fails after N ms
+    float root_x = 0.0f, root_y = 0.0f, root_z = 0.3f, root_yaw = 0.0f;
 };
 
 enum class SafeAction { kZero, kDamping, kGetDown, kEstop };

@@ -42,10 +42,11 @@ if(URC_BUILD_APPS)
     endif()
     add_library(urc_server
         src/net.cpp
+        src/model_http.cpp
         src/server_core.cpp
     )
     target_include_directories(urc_server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_link_libraries(urc_server PUBLIC urc_protocol urc_adapter OpenSSL::Crypto)
+    target_link_libraries(urc_server PUBLIC urc_protocol urc_adapter OpenSSL::Crypto OpenSSL::SSL)
     target_include_directories(urc_server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
     target_compile_options(urc_server PRIVATE -Wall -Wextra -Wpedantic -Wno-deprecated-declarations)
     if(URC_ENABLE_TEST_HOOKS)

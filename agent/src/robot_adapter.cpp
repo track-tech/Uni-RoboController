@@ -39,6 +39,8 @@ class SimAdapter final : public IRobotAdapter {
 public:
     bool init(const AdapterConfig& cfg, std::string& err) override {
         cfg_ = cfg;
+        unhealthy_ = cfg.unhealthy;
+        started_us_ = now_us();
         if (!load_capability(cfg.capability, err)) return false;
         if (cfg_.strict_media) {
             const bool has_stream = !cap_.streams.empty();
@@ -92,10 +94,22 @@ public:
     ModelStateView model_state() const override {
         ModelStateView s;
         s.flags = 0x04;
+        s.root_pos[0] = cfg_.root_x;
+        s.root_pos[1] = cfg_.root_y;
+        s.root_pos[2] = cfg_.root_z;
+        float half_yaw = cfg_.root_yaw * 0.5f;
+        s.root_quat[0] = std::cos(half_yaw);
+        s.root_quat[1] = 0.0f;
+        s.root_quat[2] = 0.0f;
+        s.root_quat[3] = std::sin(half_yaw);
         s.joint_pos.resize(cap_.joint_order.size());
         double t = static_cast<double>(now_us()) / 1e6;
         for (size_t i = 0; i < s.joint_pos.size(); ++i) {
-            s.joint_pos[i] = static_cast<float>(0.2 * std::sin(t * 2.0 + static_cast<double>(i)));
+            float value = static_cast<float>(0.2 * std::sin(t * 2.0 + static_cast<double>(i)));
+            if (i < joint_ranges_.size()) {
+                value = std::clamp(value, joint_ranges_[i].first, joint_ranges_[i].second);
+            }
+            s.joint_pos[i] = value;
         }
         return s;
     }
@@ -118,7 +132,14 @@ public:
         }
         return f;
     }
-    Health health() const override { return {true, "sim"}; }
+    Health health() const override {
+        bool bad = unhealthy_;
+        if (!bad && cfg_.unhealthy_after_ms > 0 &&
+            now_us() - started_us_ >= static_cast<uint64_t>(cfg_.unhealthy_after_ms) * 1000) {
+            bad = true;
+        }
+        return {!bad, bad ? "sim adapter unhealthy" : "sim"};
+    }
 
 private:
     bool load_capability(const std::string& path, std::string& err) {
@@ -152,6 +173,26 @@ private:
         }
         cap_.joint_hash = crc32c(std::span<const uint8_t>(
             reinterpret_cast<const uint8_t*>(joined.data()), joined.size()));
+        // 若 capability 声明了逐关节范围，SimAdapter 必须遵守，避免故意发越界状态。
+        joint_ranges_.clear();
+        if (j.contains("limits") && j["limits"].contains("joint_ranges")) {
+            const auto& ranges = j["limits"]["joint_ranges"];
+            if (ranges.is_array() && ranges.size() == cap_.joint_order.size()) {
+                for (const auto& r : ranges) {
+                    if (!r.is_array() || r.size() != 2 || !r[0].is_number() || !r[1].is_number()) {
+                        joint_ranges_.clear();
+                        break;
+                    }
+                    float lo = r[0].get<float>();
+                    float hi = r[1].get<float>();
+                    if (!(lo <= hi)) {
+                        joint_ranges_.clear();
+                        break;
+                    }
+                    joint_ranges_.emplace_back(lo, hi);
+                }
+            }
+        }
         for (const auto& mode : j["control"]["modes"]) {
             cap_.mode_ids.push_back(static_cast<uint8_t>(mode["id"].get<int>()));
         }
@@ -190,9 +231,12 @@ private:
     Capability cap_;
     ModelMeta meta_;
     std::vector<float> axes_;
+    std::vector<std::pair<float, float>> joint_ranges_;
     uint32_t mode_ = 0;
     uint16_t buttons_ = 0;
     bool estop_ = false;
+    bool unhealthy_ = false;
+    uint64_t started_us_ = 0;
     int stall_ms_ = 0;
 };
 
