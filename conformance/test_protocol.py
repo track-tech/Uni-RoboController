@@ -28,6 +28,11 @@ pytestmark = pytest.mark.dynamic
 
 EVT_ESTOP_ACKED, EVT_WATCHDOG, EVT_ARMED, EVT_SESSION_EXPIRED, EVT_ESTOP_RELEASED = (
     0x0001, 0x0002, 0x0003, 0x0004, 0x0005)
+MOCK_ONLY = pytest.mark.skipif(
+    os.environ.get("URC_CTS_TARGET_KIND") == "reference-agent",
+    reason="mock/ref-server fault injection only",
+)
+
 EVT_SAFE_TIMEOUT = 0x0006
 EVT_ADAPTER_FAULT = 0x0007
 ERR_AUTH, ERR_ROLE, ERR_RANGE, ERR_ESTOP, ERR_LOCKED = 0x0101, 0x0103, 0x0301, 0x0302, 0x0602
@@ -65,7 +70,7 @@ def _wait_stats(server, key: str, count: int = 1, timeout: float = 2.0) -> dict:
     return stats
 
 
-def _recv_event(client: UrcClient, code: int, timeout: float = 2.0) -> messages.unpack_event:
+def _recv_event(client: UrcClient, code: int, timeout: float = 3.0) -> messages.unpack_event:
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         f = client.recv(timeout=end - time.monotonic())
@@ -245,9 +250,10 @@ def test_session_timeout_and_estop_latch(make_server):
     c1.connect()
     c1.send_estop()
     _recv_event(c1, EVT_ESTOP_ACKED)
-    time.sleep(1.3)
+    # 等待服务端实际执行超时，而不是固定 sleep（慢 CI 更稳）
+    _wait_stats(server, "sessions_expired", 1, timeout=6)
     # 超时前服务端加密发送 EVENT 0x0004，然后清密钥（必须可证伪，不得吞掉）
-    _recv_event(c1, EVT_SESSION_EXPIRED, timeout=3.0)
+    _recv_event(c1, EVT_SESSION_EXPIRED, timeout=5.0)
     time.sleep(0.2)
     stats = _wait_stats(server, "sessions_expired", 1)
     assert stats.get("sessions_expired", 0) >= 1
@@ -264,7 +270,7 @@ def test_session_timeout_and_estop_latch(make_server):
     c2.release_estop()
     c2.arm()
     c2.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(c2, lambda t: t.x > 0.5).x > 0.5
+    assert _wait_telem(c2, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     c1.close()
     c2.close()
 
@@ -346,6 +352,7 @@ def test_two_viewers_coexist(make_server):
         controller.close()
 
 
+@MOCK_ONLY
 def test_claim_retries_lost_caps(make_server):
     """首个 CAPS 丢失：客户端重发 claim，服务端幂等重发 CAPS。"""
     server = make_server(["--drop-caps", "1"])
@@ -357,6 +364,7 @@ def test_claim_retries_lost_caps(make_server):
 
 
 @pytest.mark.motion
+@MOCK_ONLY
 def test_seq_threshold_forces_rekey(make_server):
     """达到 seq_limit 时服务端结束旧会话；新 HELLO 使用新密钥。"""
     server = make_server(["--seq-limit", "80", "--no-camera"])
@@ -373,6 +381,7 @@ def test_seq_threshold_forces_rekey(make_server):
 
 
 @pytest.mark.motion
+@MOCK_ONLY
 def test_handshake_retries_lost_acks(make_server):
     """HELLO_ACK / AUTH_OK 丢失后，客户端重试、服务端幂等重发。"""
     server = make_server(["--drop-hello-ack", "1", "--drop-auth-ok", "1"])
@@ -472,6 +481,7 @@ def test_watchdog_zero_and_requires_arm(server):
 
 
 @pytest.mark.motion
+@MOCK_ONLY
 def test_adapter_unhealthy_faults_and_blocks_arm(make_server):
     """适配器健康失败：TELEM fault/fsm，arm 被拒，状态不得运动。"""
     if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):
@@ -493,6 +503,7 @@ def test_adapter_unhealthy_faults_and_blocks_arm(make_server):
 
 
 @pytest.mark.motion
+@MOCK_ONLY
 def test_adapter_health_fault_while_armed(make_server):
     """运行中健康故障：EVENT 0x0007、ESTOP 锁存、运动清零、arm 被拒。"""
     if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):
@@ -609,6 +620,7 @@ def test_replay_tamper_rejected(make_server):
 
 
 
+@MOCK_ONLY
 def test_session_params_not_seeded(make_server):
     """--seed 只影响故障注入，不能影响 secret/session/robot_nonce。"""
     if os.environ.get("URC_CTS_TARGET"):
@@ -658,6 +670,7 @@ def test_model_state(server):
     client.close()
 
 
+@MOCK_ONLY
 def test_model_state_root_pose(make_server):
     """mock 根位姿钩子：root_pos/root_quat 必须原样进入 MODEL_STATE。"""
     if not (os.environ.get("URC_CTS_SERVER_BIN") or os.environ.get("URC_CTS_MOCK_BIN")):

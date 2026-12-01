@@ -47,6 +47,7 @@
 - `tools/build_release.sh` 生成 APK/model zip/capability/SHA256 的本地 release 目录。
 - `tools/sign_release.sh` 用环境变量 keystore 签名并校验 release APK；apksigner 优先取 `ANDROID_HOME`。
 - Python ref 的 token 次数改为原子扣减，新增并发单次 token CTS；模型 HTTP 用例仅对 mock/ref-server 运行。
+- reference-agent 跳过 mock-only 故障注入；会话超时 P0 用例改为等待服务端统计。
 - 已知限制：token 不按 viewer/controller 会话区分；release 默认仍内置资产；GLB 现有导出是静态烘焙；未跑 GitHub CI。
 
 完整阶段记录：[2026-12-01-stage-log.md](docs/reports/2026-12-01-stage-log.md)。
