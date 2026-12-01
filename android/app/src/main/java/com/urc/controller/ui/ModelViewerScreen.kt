@@ -123,7 +123,8 @@ fun ModelViewerScreen(
                 glView?.setScene(loaded)
             }
         } catch (t: Throwable) {
-            error = t.message ?: t.toString()
+            // 缓存已接管时，初始 assets 的失败不应再覆盖错误状态。
+            if (!cachePreferred) error = t.message ?: t.toString()
         }
     }
 

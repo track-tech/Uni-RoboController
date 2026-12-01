@@ -33,7 +33,7 @@
 - CRLF 归一化导致 bundle hash 不一致。
 - 缓存/初始 assets 加载竞态。
 - TLS POST 未 drain body 导致 RST。
-- 无资产安装时错误浮层覆盖已加载缓存。
+- 无资产安装时错误浮层覆盖已加载缓存；缓存成功后初始 assets 失败不再回写错误。
 - session timeout 用例在并行负载下的抖动。
 
 ### Verification
