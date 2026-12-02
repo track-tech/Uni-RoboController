@@ -1,7 +1,7 @@
 # 模型分发/鉴权安全审计（2026-12-01）
 
 范围：模型 zip 下载、ETag/hash 校验、Bearer token、TLS、Android 网络配置、缓存。
-基线：`f6265d8`（已推送，GitHub Actions 全绿）。
+基线：`7e5cefc`（会话 token；已推送，GitHub Actions 全绿）。
 不改协议/代码，只记录当前证据与残余风险。
 
 ## 1. 结论
