@@ -37,7 +37,7 @@ cd android
 | App 单测 | 25 tests |
 | Android lint | 0 warnings |
 | debug assets | 31 个 |
-| release assets | 31 个（默认） |
+| release assets | 0 个（默认）；debug 31 |
 
 ## 3. 动态 CTS
 

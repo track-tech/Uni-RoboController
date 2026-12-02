@@ -12,7 +12,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 主要残余风险是**部署与策略**，不是代码缺陷：
 
 1. 模型 token 仍非单次票据；生成新 token 需要 Agent 重启或启用 `--model-token-auto`；
-2. release 默认仍打包 21 MB M20 资产（可用 `-PexcludeM20Assets=true` 去除）；
+2. release 默认不含 M20 资产，首次需 HTTPS 模型服务；debug 保留内置便于联调；
 3. 仓库包含 **仅测试用**的自签名私钥 `tools/model_tls/server.key`；
 4. token 为空时模型服务不鉴权（兼容旧 Agent 的默认行为）。
 
@@ -54,7 +54,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 
 - 缓存目录位于 App 私有 `cacheDir`；
 - 最多保留 2 个 bundle，清理 `tmp-*`；
-- 默认 debug/release 均含 31 个资产文件；无资产包为 0；
+- debug 默认含 31 个资产；release 默认 0；
 - release 相对模型 URL 默认 HTTPS；
 - 无内置资产 APK 实测可下载并加载。
 
@@ -64,7 +64,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 |---|---|---|
 | 静态 token 可跨会话复用 | 中 | 生产用 `--model-token-auto` + 短 TTL/uses；auto token 按会话隔离并随会话注销 |
 | 测试私钥入库 | 低（仅 debug） | 生产证书独立签发；不要把 test key 打进 release |
-| release 默认内置资产 | 中 | 发布用 `-PexcludeM20Assets=true` + HTTPS 模型服务 |
+| release 需要模型服务 | 中 | 生产部署 HTTPS 模型服务；离线包用 `--with-assets` |
 | token 为空即无鉴权 | 中 | 生产 capability 必须设置 token；CI 检查非空 |
 | 模型服务无速率限制 | 低 | 局域网/HTTPS 前提下可接受；公网需网关 |
 | debug 允许 10.0.2.2 HTTP | 低 | 仅 debug；release 无该配置 |

@@ -13,7 +13,7 @@
 - Agent/mock：session 精确校验、CSPRNG、health、CTRL TTL、seq rekey、内置模型 HTTP(S)。
 - CTS：viewer/多 viewer、弱网重试、health、root pose、token TTL/单次、模型 HTTP 健壮性。
 - `tools/soak_viewers.py`：1 controller + 4 viewer soak。
-- 无内置资产构建：`-PexcludeM20Assets=true`，CI 校验 31/0 assets。
+- 资产构建开关：debug 默认内置、release 默认不含；`-PexcludeM20Assets` / `-PincludeM20Assets` 显式覆盖。
 
 ### Changed
 
@@ -40,7 +40,7 @@
 
 - C++ ctest 5/5；CTS mock 31 / ref 28+3；ASAN/UBSAN 31；120 s ASAN viewer soak；Werror。
 - Kotlin 16 / App 25 tests；lint 0；debug/release 构建成功。
-- CI android-build 构建并检查 release APK（31 assets）与无资产 release（0）；
+- release 默认不内置模型资产（约 6.6 MB），debug 仍内置；CI 覆盖有/无资产两种 release。
 - 干净 checkout：bundle hash、static 8、C++ ctest、fresh clone Gradle 构建通过；
 - 本地 test keystore 签名的 release APK 安装并运行 M20 viewer。
 - `tools/release_check.sh` 一键复现构建/CTS/模型分发检查。
@@ -48,7 +48,7 @@
 - `tools/sign_release.sh` 用环境变量 keystore 签名并校验 release APK；apksigner 优先取 `ANDROID_HOME`。
 - Python ref 的 token 次数改为原子扣减，新增并发单次 token CTS；模型 HTTP 用例仅对 mock/ref-server 运行。
 - reference-agent 跳过 mock-only 故障注入；会话超时 P0 用例改为等待服务端统计。
-- 已知限制：静态 `--model-token` 仍为共享 token；release 默认仍内置资产；GLB 现有导出是静态烘焙。
+- 已知限制：静态 `--model-token` 仍为共享 token；GLB 现有导出是静态烘焙。
 
 远端 CI：run 46785836030 全部 job 通过。
 

@@ -216,7 +216,7 @@
 ### 2.25 无内置资产构建
 
 - 模型资产移至 `src/bundled/assets`，`-PexcludeM20Assets=true` 条件排除；
-- 默认 debug/release 均含 31 个资产文件；无资产包为 0；
+- debug 默认 31 个资产；release 默认 0；`-PincludeM20Assets=true` 可显式打回 release；
 - debug 无资产包实测：local load 失败 → HTTP 下载 → hash 校验 → cache 加载 → LIVE 28 Hz；
 - 修复缓存成功后初始 assets 错误浮层未清除的问题；release 相对 URL 默认走 HTTPS；
 - 生产使用需 HTTPS/受信任证书。
@@ -342,7 +342,7 @@ python -m pytest conformance/test_protocol.py::test_ttl_expired_frame_dropped -q
 - 0x0103 冲突会在首个 2 s 超时后还原，不再固定等 4 s。
 - seq u32 回绕导致 GCM nonce 复用的协议级决策（需 ADR）。
 - viewer 参考实现上限 4（`--max-viewers`）；viewer 不接收 EVENT/FEEDBACK。
-- release 仍内置 M20 assets；生产 Agent 的模型 HTTP 服务与 HTTPS 部署未做（测试 server 已有）；
+- release 默认不含 M20 assets；生产 Agent 的 HTTPS 部署需使用系统信任证书（测试 server 已有）；
 - GLB/二进制模型格式未做。
 
 ## 5. 结论

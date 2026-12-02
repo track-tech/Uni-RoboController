@@ -57,10 +57,10 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 
 ```bash
 ./tools/build_release.sh --version 0.1.0-m20
-# 无内置资产：--no-assets
+# 默认无内置资产；如需内置：--with-assets
 ```
 
-输出 `dist/release-<version>/`（APK 为 unsigned，需自行签名）。
+输出 `dist/release-<version>/`（APK 为 unsigned，默认不含内置资产；`--with-assets` 可打回）。
 签名脚本：`tools/sign_release.sh`（密钥用环境变量传入，不入库）。
 
 验证入口（一键）：
