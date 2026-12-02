@@ -255,7 +255,8 @@
 - `N=1` 即单次票据语义；首次 200、第二次 401；
 - C++/Python ref 均支持；`CTS-M-03` 覆盖串行，`CTS-M-04` 覆盖并发下只成功一次；
 - `CTS-M-05` 覆盖 controller/viewer 各自独立 token，且 HELLO 前匿名请求 401；
-- auto token 随会话结束注销，见 ADR-0018。
+- auto token 随会话结束注销，见 ADR-0018；
+- 无资产 APK 端到端：`--model-token-auto` 下 viewer 使用自己的 CAPS token 下载并缓存模型（`artifacts/viewer-session-token-download.png`）。
 
 ### 2.31 下载瞬时失败重试
 
