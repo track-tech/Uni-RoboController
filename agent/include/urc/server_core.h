@@ -131,8 +131,17 @@ private:
     void on_ping(const Frame& frame);
 
     // ---------- state ----------
+    struct SessionCaps {
+        std::string json;
+        uint32_t hash = 0;
+        std::string token;
+    };
+
     void reset_session(bool keep_estop);
     void reset_viewer(ViewerSession& session);
+    SessionCaps make_session_caps();
+    void bind_model_token(SessionCaps& caps);
+    void release_model_token(const std::string& token);
     ViewerSession* find_viewer(const net::Address& peer);
     ViewerSession* acquire_viewer(const net::Address& peer);
     bool is_controller(const net::Address& from) const;
@@ -157,6 +166,7 @@ private:
         uint64_t pending_since_ms = 0;
         uint64_t last_rx_ms = 0;
         uint32_t tx_seq = 0;
+        SessionCaps caps;
     };
 
     std::vector<ViewerSession> viewers_;
@@ -164,10 +174,8 @@ private:
     ServerConfig config_;
     std::unique_ptr<AdapterRuntime> runtime_;
     const Capability* cap_ = nullptr;
-    std::string caps_json_override_;
-    uint32_t caps_hash_override_ = 0;
-    std::string model_token_;
-    uint64_t model_token_expires_ms_ = 0;
+    SessionCaps controller_caps_;
+    ModelHttpServer* model_http_ = nullptr;
     net::UdpSocket ctrl_;
     net::UdpSocket discovery_;
     std::array<uint8_t, kSecretLen> secret_{};
@@ -220,10 +228,10 @@ public:
     void set_stop_flag(std::atomic<bool>* flag) { stop_ = flag; }
     const Capability& capability() const { return *cap_; }
     const std::string& caps_json() const {
-        return caps_json_override_.empty() ? cap_->canonical_json : caps_json_override_;
+        return controller_caps_.json.empty() ? cap_->canonical_json : controller_caps_.json;
     }
     uint32_t caps_hash() const {
-        return caps_json_override_.empty() ? cap_->caps_hash : caps_hash_override_;
+        return controller_caps_.json.empty() ? cap_->caps_hash : controller_caps_.hash;
     }
     uint32_t next_random();
 };

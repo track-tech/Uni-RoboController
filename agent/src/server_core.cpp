@@ -119,6 +119,26 @@ uint64_t monotonic_ms() { return net::now_ms(); }
 
 }  // namespace
 
+namespace {
+std::string random_hex_token() {
+    std::array<uint8_t, 16> raw{};
+    crypto_random(raw);
+    static const char* kHex = "0123456789abcdef";
+    std::string out(raw.size() * 2, '0');
+    for (size_t i = 0; i < raw.size(); ++i) {
+        out[i * 2] = kHex[raw[i] >> 4];
+        out[i * 2 + 1] = kHex[raw[i] & 0x0F];
+    }
+    return out;
+}
+
+uint32_t caps_hash_of(const std::string& json) {
+    auto digest = caps_sha256(json);
+    return static_cast<uint32_t>(digest[0]) | static_cast<uint32_t>(digest[1]) << 8 |
+           static_cast<uint32_t>(digest[2]) << 16 | static_cast<uint32_t>(digest[3]) << 24;
+}
+}  // namespace
+
 UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter)
     : config_(std::move(config)), runtime_(std::make_unique<AdapterRuntime>(std::move(adapter))) {
     std::string error;
@@ -149,6 +169,39 @@ UrcServer::UrcServer(ServerConfig config, std::unique_ptr<IRobotAdapter> adapter
     std::mt19937 seed_rng(config_.seed ? config_.seed : 0xC0FFEEu);
     rng_state_ = seed_rng();
     if (rng_state_ == 0) rng_state_ = 1;
+}
+
+UrcServer::SessionCaps UrcServer::make_session_caps() {
+    SessionCaps caps;
+    caps.json = cap_->canonical_json;
+    caps.hash = cap_->caps_hash;
+    if (!config_.model_token_auto) return caps;
+    caps.token = random_hex_token();
+    try {
+        auto json = nlohmann::json::parse(cap_->canonical_json);
+        if (!json.contains("model") || !json["model"].is_object()) {
+            json["model"] = nlohmann::json::object();
+        }
+        json["model"]["token"] = caps.token;
+        caps.json = json.dump();
+        caps.hash = caps_hash_of(caps.json);
+    } catch (const std::exception& e) {
+        std::cerr << "[mock] token inject failed: " << e.what() << std::endl;
+        caps.token.clear();
+    }
+    return caps;
+}
+
+void UrcServer::bind_model_token(SessionCaps& caps) {
+    if (!config_.model_token_auto || !model_http_ || caps.token.empty()) return;
+    const uint64_t expires = config_.model_token_ttl_ms > 0
+                                 ? monotonic_ms() + config_.model_token_ttl_ms
+                                 : 0;
+    model_http_->add_token(caps.token, expires, config_.model_token_uses);
+}
+
+void UrcServer::release_model_token(const std::string& token) {
+    if (model_http_ && !token.empty()) model_http_->remove_token(token);
 }
 
 UrcServer::~UrcServer() {
@@ -325,7 +378,7 @@ void UrcServer::send_hello_ack(const net::Address& to) {
     ack.robot_name = cap_->name;
     ack.form = cap_->form;
     ack.robot_nonce = robot_nonce_;
-    ack.caps_hash = caps_hash();
+    ack.caps_hash = controller_caps_.json.empty() ? cap_->caps_hash : controller_caps_.hash;
     ack.ctrl_port = config_.ctrl_port;
     ack.video_port = 0;
     ack.depth_port = 0;
@@ -342,7 +395,7 @@ void UrcServer::send_viewer_hello_ack(ViewerSession& session) {
     ack.robot_name = cap_->name;
     ack.form = cap_->form;
     ack.robot_nonce = session.robot_nonce;
-    ack.caps_hash = caps_hash();
+    ack.caps_hash = session.caps.json.empty() ? cap_->caps_hash : session.caps.hash;
     ack.ctrl_port = config_.ctrl_port;
     ack.video_port = 0;
     ack.depth_port = 0;
@@ -367,7 +420,7 @@ void UrcServer::send_caps() {
         ++stats_.caps_dropped;
         return;
     }
-    const auto& caps = caps_json();
+    const auto& caps = controller_caps_.json.empty() ? cap_->canonical_json : controller_caps_.json;
     auto payload = pack_caps_raw(std::span<const uint8_t>(
         reinterpret_cast<const uint8_t*>(caps.data()), caps.size()));
     auto parts = fragment_payload(payload, 1190, 0x1000);
@@ -382,7 +435,7 @@ void UrcServer::send_caps_viewer(ViewerSession& session) {
         ++stats_.caps_dropped;
         return;
     }
-    const auto& caps = caps_json();
+    const auto& caps = session.caps.json.empty() ? cap_->canonical_json : session.caps.json;
     auto payload = pack_caps_raw(std::span<const uint8_t>(
         reinterpret_cast<const uint8_t*>(caps.data()), caps.size()));
     auto parts = fragment_payload(payload, 1190, 0x2000);
@@ -622,6 +675,8 @@ void UrcServer::on_hello(const Frame& frame, const net::Address& from) {
     robot_nonce_ = rn;
     ctx_ = CryptoContext::derive(secret_, app_nonce_, robot_nonce_);
     has_ctx_ = true;
+    controller_caps_ = make_session_caps();
+    bind_model_token(controller_caps_);
     send_hello_ack(from);
 }
 
@@ -726,6 +781,8 @@ void UrcServer::on_viewer_hello(const Frame& frame, const net::Address& from) {
     crypto_random(rn);
     v.robot_nonce = rn;
     v.ctx = CryptoContext::derive(secret_, v.app_nonce, v.robot_nonce);
+    v.caps = make_session_caps();
+    bind_model_token(v.caps);
     send_viewer_hello_ack(v);
 }
 
@@ -824,6 +881,8 @@ void UrcServer::on_viewer_encrypted(ViewerSession& session, const Frame& frame,
 }
 
 void UrcServer::reset_viewer(ViewerSession& session) {
+    release_model_token(session.caps.token);
+    session.caps = SessionCaps{};
     session.active = false;
     session.pending = false;
     session.authenticated = false;
@@ -1005,6 +1064,8 @@ void UrcServer::on_ping(const Frame& frame) {
 // ---------- state/timers ----------
 
 void UrcServer::reset_session(bool keep_estop) {
+    release_model_token(controller_caps_.token);
+    controller_caps_ = SessionCaps{};
     has_peer_ = false;
     pending_ = false;
     authenticated_ = false;
@@ -1036,6 +1097,8 @@ uint16_t UrcServer::fault_flags() const {
 void UrcServer::tick() {
     uint64_t now = monotonic_ms();
     if (pending_ && now - pending_since_ms_ > static_cast<uint64_t>(config_.session_timeout_ms)) {
+        release_model_token(controller_caps_.token);
+        controller_caps_ = SessionCaps{};
         pending_ = false;
         has_peer_ = false;
         session_id_ = 0;
@@ -1060,6 +1123,7 @@ void UrcServer::tick() {
                                       static_cast<uint64_t>(config_.session_timeout_ms));
         if (rekey) ++stats_.seq_rekey;
         if (expired) {
+            release_model_token(it->caps.token);
             it = viewers_.erase(it);
         } else {
             ++it;
@@ -1171,48 +1235,23 @@ void UrcServer::write_stats() {
 // ---------- main loop ----------
 
 int UrcServer::run() {
-    if (config_.model_token_auto) {
-        std::vector<uint8_t> raw(16);
-        crypto_random(raw);
-        static const char* kHex = "0123456789abcdef";
-        model_token_.resize(raw.size() * 2);
-        for (size_t i = 0; i < raw.size(); ++i) {
-            model_token_[i * 2] = kHex[raw[i] >> 4];
-            model_token_[i * 2 + 1] = kHex[raw[i] & 0x0F];
-        }
-        try {
-            auto json = nlohmann::json::parse(cap_->canonical_json);
-            if (!json.contains("model") || !json["model"].is_object()) {
-                json["model"] = nlohmann::json::object();
-            }
-            json["model"]["token"] = model_token_;
-            caps_json_override_ = json.dump();
-            auto digest = caps_sha256(caps_json_override_);
-            caps_hash_override_ = static_cast<uint32_t>(digest[0]) |
-                                  static_cast<uint32_t>(digest[1]) << 8 |
-                                  static_cast<uint32_t>(digest[2]) << 16 |
-                                  static_cast<uint32_t>(digest[3]) << 24;
-        } catch (const std::exception& e) {
-            std::cerr << "[mock] token inject failed: " << e.what() << std::endl;
-            return 2;
-        }
-        if (config_.model_token_ttl_ms > 0) {
-            model_token_expires_ms_ = monotonic_ms() + config_.model_token_ttl_ms;
-        }
-    }
+    controller_caps_.json = cap_->canonical_json;
+    controller_caps_.hash = cap_->caps_hash;
+
     std::unique_ptr<ModelHttpServer> model_http;
     if (!config_.model_zip.empty()) {
-        const std::string& token = config_.model_token_auto ? model_token_ : config_.model_token;
+        const std::string& static_token = config_.model_token;
         model_http = std::make_unique<ModelHttpServer>(
             config_.bind, config_.web_port, config_.model_zip, config_.model_route,
-            config_.model_cert, config_.model_key, token,
-            config_.model_token_auto ? model_token_expires_ms_ : 0,
-            config_.model_token_uses);
+            config_.model_cert, config_.model_key, config_.model_token_auto ? "" : static_token,
+            0, config_.model_token_uses,
+            config_.model_token_auto || !static_token.empty());
         std::string err;
         if (!model_http->start(err)) {
             std::cerr << "[mock] model http: " << err << std::endl;
             return 2;
         }
+        model_http_ = model_http.get();
     }
     std::cout << "[mock] ctrl=" << config_.bind << ":" << config_.ctrl_port
               << " discovery=" << config_.discovery_port << " caps_hash=0x" << std::hex

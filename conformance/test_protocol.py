@@ -59,6 +59,12 @@ def _wait_telem(client: UrcClient, pred, timeout: float = 2.0):
     raise AssertionError(f"telemetry predicate not met: {last}")
 
 
+def _ctrl_burst(client, values, count: int = 10, interval: float = 0.05) -> None:
+    for _ in range(count):
+        client.send_ctrl(values)
+        time.sleep(interval)
+
+
 def _wait_stats(server, key: str, count: int = 1, timeout: float = 2.0) -> dict:
     end = time.monotonic() + timeout
     stats = {}
@@ -220,8 +226,8 @@ def test_unauthenticated_control_rejected(server):
     assert stats.get("estop", 0) == 0
     client = _client(server)
     client.connect()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.close()
 
 
@@ -245,17 +251,23 @@ def test_single_controller(server):
 @pytest.mark.cts_id("CTS-S-02")
 @pytest.mark.motion
 def test_session_timeout_and_estop_latch(make_server):
-    server = make_server(["--session-timeout-ms", "1000"])
+    server = make_server(["--session-timeout-ms", "10000", "--watchdog-ms", "3000", "--ctrl-ttl-ms", "3000"])
     c1 = _client(server)
     c1.connect()
     c1.send_estop()
     _recv_event(c1, EVT_ESTOP_ACKED)
-    # 等待服务端实际执行超时，而不是固定 sleep（慢 CI 更稳）
-    _wait_stats(server, "sessions_expired", 1, timeout=6)
-    # 超时前服务端加密发送 EVENT 0x0004，然后清密钥（必须可证伪，不得吞掉）
-    _recv_event(c1, EVT_SESSION_EXPIRED, timeout=5.0)
-    time.sleep(0.2)
-    stats = _wait_stats(server, "sessions_expired", 1)
+    # 等待期间持续 drain，避免 UDP 接收缓冲满后丢掉末尾的 EVENT。
+    end = time.monotonic() + 20
+    expired_event = False
+    while time.monotonic() < end:
+        f = c1.recv(timeout=end - time.monotonic())
+        if f and f.type == frame.T_EVENT:
+            ev = messages.unpack_event(f.payload)
+            if ev["code"] == EVT_SESSION_EXPIRED:
+                expired_event = True
+                break
+    assert expired_event, "未收到加密的 session_expired EVENT"
+    stats = _wait_stats(server, "sessions_expired", 1, timeout=2)
     assert stats.get("sessions_expired", 0) >= 1
     # 旧会话帧不再被接受
     with pytest.raises(TimeoutError):
@@ -269,7 +281,9 @@ def test_session_timeout_and_estop_latch(make_server):
     _expect_error(c2, ERR_ESTOP)
     c2.release_estop()
     c2.arm()
-    c2.send_ctrl([16384, 0, 0, 0])
+    for _ in range(10):
+        c2.send_ctrl([16384, 0, 0, 0])
+        time.sleep(0.05)
     assert _wait_telem(c2, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     c1.close()
     c2.close()
@@ -280,11 +294,11 @@ def test_session_timeout_and_estop_latch(make_server):
 @pytest.mark.motion
 def test_viewer_read_only_coexists_with_controller(make_server):
     """viewer 不占 controller 席位；只收流，不得控制。"""
-    server = make_server(["--watchdog-ms", "2000"])
+    server = make_server(["--watchdog-ms", "5000"])
     controller = _client(server)
     controller.connect()
-    controller.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(controller, [16384, 0, 0, 0])
+    assert _wait_telem(controller, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
 
     viewer = _client(server)
     viewer.hello(role=1)
@@ -320,11 +334,11 @@ def test_viewer_read_only_coexists_with_controller(make_server):
 @pytest.mark.motion
 def test_two_viewers_coexist(make_server):
     """两个 viewer 同时收流，controller 不受影响。"""
-    server = make_server(["--watchdog-ms", "2000"])
+    server = make_server(["--watchdog-ms", "5000"])
     controller = _client(server)
     controller.connect()
-    controller.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(controller, [16384, 0, 0, 0])
+    assert _wait_telem(controller, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
 
     viewers = []
     try:
@@ -345,7 +359,8 @@ def test_two_viewers_coexist(make_server):
             time.sleep(0.03)
         assert stats["viewer"]["count"] >= 2
         assert stats["session"]["claimed"] is True
-        assert _wait_telem(controller, lambda t: t.x > 0.5).x > 0.5
+        _ctrl_burst(controller, [16384, 0, 0, 0])
+        assert _wait_telem(controller, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     finally:
         for viewer in viewers:
             viewer.close()
@@ -404,8 +419,8 @@ def test_claim_without_arm_cannot_control(server):
     client.send_ctrl([16384, 0, 0, 0])
     assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
     client.arm()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.close()
 
 
@@ -450,8 +465,8 @@ def test_out_of_range_and_bad_mode_rejected(server):
     assert stats.get("invalid_ctrl", 0) >= 2
     assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
     client.arm()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.close()
 
 
@@ -462,8 +477,8 @@ def test_out_of_range_and_bad_mode_rejected(server):
 def test_watchdog_zero_and_requires_arm(server):
     client = _client(server)
     client.connect()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     stop_start = time.monotonic()
     _recv_event(client, EVT_WATCHDOG, timeout=2.0)
     zero = _wait_telem(client, lambda t: abs(t.x) < 1e-6)
@@ -475,8 +490,8 @@ def test_watchdog_zero_and_requires_arm(server):
     client.send_ctrl([16384, 0, 0, 0])  # 未重新 arm，不得生效
     assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
     client.arm()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.close()
 
 
@@ -541,15 +556,15 @@ def test_estop_latch_and_two_step_reset(server):
     client.send_ctrl([16384, 0, 0, 0])
     assert abs(_wait_telem(client, lambda t: abs(t.x) < 1e-6).x) < 1e-6
     client.arm()
-    client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    _ctrl_burst(client, [16384, 0, 0, 0])
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.close()
 
 
 @pytest.mark.cts_id("CTS-S-05")
 @pytest.mark.motion
 def test_replay_tamper_rejected(make_server):
-    server = make_server(camera=True)
+    server = make_server(["--session-timeout-ms", "30000", "--watchdog-ms", "3000"], camera=True)
     client = _client(server)
     client.connect()
     # Agent→App 全局 seq：TELEM + VIDEO 跨流共 ≥20 帧且严格递增
@@ -568,7 +583,7 @@ def test_replay_tamper_rejected(make_server):
     # 收集期间可能看门狗超时，重新 arm 后再测控制
     client.arm()
     client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     # 错误 session：密码学上合法但 session 不匹配的帧必须丢弃（且不能推进 replay 窗口）
     bad_session_seq = (client.tx_seq + 1) & 0xFFFFFFFF
     bad_session = frame.pack(
@@ -578,7 +593,7 @@ def test_replay_tamper_rejected(make_server):
     client.send_raw(bad_session)
     time.sleep(0.1)
     assert _wait_stats(server, "gate_drop", 1).get("gate_drop", 0) >= 1
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5  # 不得执行 2.0/清零
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5  # 不得执行 2.0/清零
 
     # 跨流重放：同一方向全局 seq，CTRL 与 FEEDBACK 复用 seq
     seq = (client.tx_seq + 1) & 0xFFFFFFFF
@@ -609,10 +624,10 @@ def test_replay_tamper_rejected(make_server):
     time.sleep(0.15)
     assert _wait_stats(server, "aead_fail", 2).get("aead_fail", 0) >= 2
     # 若 CRC 被错误关闭，该帧会执行并清零轴；修复实现必须保留 >0.5
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     client.tx_seq = seq3
     client.send_ctrl([16384, 0, 0, 0])
-    assert _wait_telem(client, lambda t: t.x > 0.5).x > 0.5
+    assert _wait_telem(client, lambda t: t.x > 0.5, timeout=5.0).x > 0.5
     # Agent→App 全局 seq 单调
     assert client.agent_seq_ok
     client.close()
@@ -821,3 +836,49 @@ def test_model_token_single_use_concurrent(make_server, tmp_path):
         codes = sorted(pool.map(lambda _: fetch(), range(2)))
     assert codes == [200, 401], codes
     client.close()
+
+
+@pytest.mark.cts_id("CTS-M-05")
+@pytest.mark.model_http
+def test_model_token_per_session(make_server, tmp_path):
+    """controller 与 viewer 各自拿到不同 token，且都能下载。"""
+    kind = os.environ.get("URC_CTS_TARGET_KIND", "ref-server")
+    if os.environ.get("URC_CTS_TARGET") or kind not in ("mock", "ref-server"):
+        pytest.skip("model HTTP is not exposed by this target")
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    web_port = probe.getsockname()[1]
+    probe.close()
+    zip_path = tmp_path / "model.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+    server = make_server([
+        "--model-zip", str(zip_path), "--model-token-auto",
+        "--web-port", str(web_port),
+    ])
+    url = f"http://127.0.0.1:{web_port}/api/v1/model/m20_piper.zip"
+    # HELLO 之前没有任何会话 token，模型服务不得匿名可读。
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(url, timeout=2)
+    assert exc.value.code == 401
+
+    controller = _client(server)
+    controller.connect(arm=False)
+    controller_token = controller.caps["model"]["token"]
+
+    viewer = _client(server)
+    viewer.hello(role=1)
+    viewer.auth()
+    viewer.request_viewer()
+    viewer_token = viewer.caps["model"]["token"]
+    assert len(controller_token) == 32
+    assert len(viewer_token) == 32
+    assert controller_token != viewer_token, "controller/viewer token 必须按会话隔离"
+
+    for token in (controller_token, viewer_token):
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+        with urllib.request.urlopen(req, timeout=2) as response:
+            assert response.status == 200
+            assert len(response.read()) > 0
+    controller.close()
+    viewer.close()

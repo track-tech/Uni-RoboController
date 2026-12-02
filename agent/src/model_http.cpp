@@ -37,13 +37,72 @@ struct ModelHttpServer::Io {
 
 ModelHttpServer::ModelHttpServer(std::string bind_addr, uint16_t port, std::string file,
                                  std::string route, std::string cert, std::string key,
-                                 std::string token, uint64_t token_expires_ms, int token_uses)
-    : bind_addr_(std::move(bind_addr)), port_(port), file_(std::move(file)),
-      route_(std::move(route)), cert_(std::move(cert)), key_(std::move(key)),
-      token_(std::move(token)), token_expires_ms_(token_expires_ms),
-      token_uses_(token_uses) {}
+                                 std::string token, uint64_t token_expires_ms, int token_uses,
+                                 bool require_auth)
+    : require_auth_(require_auth), bind_addr_(std::move(bind_addr)), port_(port),
+      file_(std::move(file)), route_(std::move(route)), cert_(std::move(cert)),
+      key_(std::move(key)) {
+    if (!token.empty()) add_token(token, token_expires_ms, token_uses);
+}
 
 ModelHttpServer::~ModelHttpServer() { stop(); }
+
+void ModelHttpServer::add_token(const std::string& token, uint64_t expires_ms, int uses) {
+    if (token.empty()) return;
+    std::lock_guard<std::mutex> lock(tokens_mu_);
+    tokens_.push_back(TokenEntry{token, expires_ms, uses});
+}
+
+void ModelHttpServer::remove_token(const std::string& token) {
+    if (token.empty()) return;
+    std::lock_guard<std::mutex> lock(tokens_mu_);
+    tokens_.erase(std::remove_if(tokens_.begin(), tokens_.end(),
+                                 [&token](const TokenEntry& entry) {
+                                     return entry.value == token;
+                                 }),
+                  tokens_.end());
+}
+
+bool ModelHttpServer::authorize(const std::string& request) {
+    std::string lower = request;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto auth_pos = lower.find("\r\nauthorization:");
+    std::string presented;
+    if (auth_pos != std::string::npos) {
+        const size_t value_start = auth_pos + 2 + std::strlen("authorization:");
+        const auto value_end = request.find("\r\n", value_start);
+        if (value_end != std::string::npos) {
+            std::string value = request.substr(value_start, value_end - value_start);
+            const auto first_nonspace = value.find_first_not_of(" \t");
+            if (first_nonspace != std::string::npos) value.erase(0, first_nonspace);
+            const auto last_nonspace = value.find_last_not_of(" \t");
+            if (last_nonspace != std::string::npos) value.erase(last_nonspace + 1);
+            if (value.rfind("Bearer ", 0) == 0) presented = value.substr(7);
+        }
+    }
+    std::lock_guard<std::mutex> lock(tokens_mu_);
+    if (tokens_.empty()) return !require_auth_;
+    const auto now_ms = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    tokens_.erase(std::remove_if(tokens_.begin(), tokens_.end(),
+                                 [now_ms](const TokenEntry& entry) {
+                                     return entry.expires_ms != 0 && now_ms > entry.expires_ms;
+                                 }),
+                  tokens_.end());
+    if (presented.empty()) return false;
+    for (auto& entry : tokens_) {
+        if (entry.value.size() != presented.size() ||
+            CRYPTO_memcmp(entry.value.data(), presented.data(), presented.size()) != 0) {
+            continue;
+        }
+        if (entry.uses == 0) return false;
+        if (entry.uses > 0) --entry.uses;  // 单线程 accept，先扣减保证单次语义
+        return true;
+    }
+    return false;
+}
 
 bool ModelHttpServer::start(std::string& err) {
     struct stat st {};
@@ -204,45 +263,11 @@ void ModelHttpServer::handle_client(Io& io) {
             }
         }
     }
-    if (!token_.empty()) {
-        if (token_uses_ == 0) {
-            static const char body[] = "unauthorized\n";
-            std::string response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 13\r\n\r\n" + std::string(body);
-            send_all(io, response.data(), response.size());
-            return;
-        }
-        const auto now_ms = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now().time_since_epoch()).count());
-        if (token_expires_ms_ != 0 && now_ms > token_expires_ms_) {
-            static const char body[] = "unauthorized\n";
-            std::string response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 13\r\n\r\n" + std::string(body);
-            send_all(io, response.data(), response.size());
-            return;
-        }
-        std::string lower = request;
-        std::transform(lower.begin(), lower.end(), lower.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        const auto auth_pos = lower.find("\r\nauthorization:");
-        bool ok = false;
-        if (auth_pos != std::string::npos) {
-            const size_t value_start = auth_pos + 2 + std::strlen("authorization:");
-            const auto value_end = request.find("\r\n", value_start);
-            std::string value = request.substr(value_start, value_end - value_start);
-            const auto first_nonspace = value.find_first_not_of(" \t");
-            if (first_nonspace != std::string::npos) value.erase(0, first_nonspace);
-            const auto last_nonspace = value.find_last_not_of(" \t");
-            if (last_nonspace != std::string::npos) value.erase(last_nonspace + 1);
-            const std::string expected = "Bearer " + token_;
-            ok = value.size() == expected.size() &&
-                 CRYPTO_memcmp(value.data(), expected.data(), value.size()) == 0;
-        }
-        if (!ok) {
-            static const char body[] = "unauthorized\n";
-            std::string response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 13\r\n\r\n" + std::string(body);
-            send_all(io, response.data(), response.size());
-            return;
-        }
+    if (!authorize(request)) {
+        static const char body[] = "unauthorized\n";
+        std::string response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 13\r\n\r\n" + std::string(body);
+        send_all(io, response.data(), response.size());
+        return;
     }
     const std::string first = request.substr(0, line_end);
     if (first.rfind("GET ", 0) != 0) {
@@ -275,7 +300,6 @@ void ModelHttpServer::handle_client(Io& io) {
         if (got <= 0) break;
         if (!send_all(io, chunk.data(), static_cast<size_t>(got))) return;
     }
-    if (!token_.empty() && token_uses_ > 0) --token_uses_;
 }
 
 }  // namespace urc

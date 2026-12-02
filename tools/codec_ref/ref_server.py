@@ -65,25 +65,41 @@ class TLSModelServer(ThreadingHTTPServer):
 class ModelHandler(BaseHTTPRequestHandler):
     file: Path
     route: str
-    token: str = ""
-    expires_at: float = 0.0
-    uses: int = -1
-    uses_lock = threading.Lock()
+    tokens: dict[str, dict] = {}
+    tokens_lock = threading.Lock()
+    require_auth = False
+
+    @classmethod
+    def add_token(cls, token: str, expires_at: float, uses: int) -> None:
+        if not token:
+            return
+        with cls.tokens_lock:
+            cls.tokens[token] = {"expires_at": expires_at, "uses": uses}
+
+    @classmethod
+    def remove_token(cls, token: str) -> None:
+        if not token:
+            return
+        with cls.tokens_lock:
+            cls.tokens.pop(token, None)
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.token:
-            with self.uses_lock:
-                if type(self).uses == 0:
+        if self.require_auth or self.tokens:
+            presented = self.headers.get("Authorization", "")
+            if presented.startswith("Bearer "):
+                presented = presented[7:]
+            with self.tokens_lock:
+                now = time.monotonic()
+                for token in [t for t, e in self.tokens.items()
+                              if e["expires_at"] and now > e["expires_at"]]:
+                    del self.tokens[token]
+                entry = self.tokens.get(presented)
+                if entry is None or entry["uses"] == 0:
                     self.send_error(401)
                     return
-                if (self.expires_at and time.monotonic() > self.expires_at) or not hmac.compare_digest(
-                    self.headers.get("Authorization", ""), f"Bearer {self.token}"
-                ):
-                    self.send_error(401)
-                    return
-                if type(self).uses > 0:
-                    # 在发送前原子扣减，保证单次 token 在并发下只成功一次。
-                    type(self).uses -= 1
+                if entry["uses"] > 0:
+                    # 发送前原子扣减，保证单次 token 在并发下只成功一次。
+                    entry["uses"] -= 1
         if self.path != self.route:
             self.send_error(404)
             return
@@ -113,17 +129,9 @@ class ReferenceServer:
         self.args = args
         self.rng = random.Random(args.seed)
         self.cap = json.loads(Path(args.capability).read_text(encoding="utf-8"))
-        self.model_token = args.model_token
-        self.model_token_expires = 0.0
-        if args.model_token_auto:
-            self.model_token = secrets.token_hex(16)
-            self.cap.setdefault("model", {})["token"] = self.model_token
-            self.cap_bytes = canonical_json(self.cap)
-            self.caps_hash = caps_hash(self.cap)
-            if args.model_token_ttl > 0:
-                self.model_token_expires = time.monotonic() + args.model_token_ttl
         self.cap_bytes = canonical_json(self.cap)
         self.caps_hash = caps_hash(self.cap)
+        self.controller_caps = {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""}
         self.joint_order = (self.cap.get("model") or {}).get("joint_order") or []
         self.joint_hash = joint_order_hash(self.joint_order) if self.joint_order else 0
         self.modes = {m["id"]: m for m in self.cap["control"]["modes"]}
@@ -313,6 +321,7 @@ class ReferenceServer:
             "session_id": 0, "app_nonce": b"", "robot_nonce": os.urandom(16),
             "ctx": None, "replay": crypto.ReplayWindow(2048),
             "pending_since": 0.0, "last_rx": 0.0, "tx_seq": 0,
+            "caps": {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""},
         }
         self.viewers[addr] = v
         return v
@@ -364,9 +373,33 @@ class ReferenceServer:
                 self.caps_hash, 1 if self.authenticated else 0)
             self.disc.sendto(messages.pack_announce(ann), addr)
 
+    # ---------- session caps ----------
+
+    def _make_caps(self) -> dict:
+        if not self.args.model_token_auto:
+            return {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""}
+        cap = json.loads(json.dumps(self.cap))
+        token = secrets.token_hex(16)
+        cap.setdefault("model", {})["token"] = token
+        raw = canonical_json(cap)
+        return {"bytes": raw, "hash": caps_hash(cap), "token": token}
+
+    def _bind_caps(self, caps: dict) -> None:
+        if not self.args.model_token_auto or not caps["token"]:
+            return
+        expires = (time.monotonic() + self.args.model_token_ttl
+                   if self.args.model_token_ttl > 0 else 0.0)
+        ModelHandler.add_token(caps["token"], expires, self.args.model_token_uses)
+
+    @staticmethod
+    def _release_caps(caps: dict) -> None:
+        ModelHandler.remove_token(caps.get("token", ""))
+
     # ---------- session reset / timeout ----------
 
     def reset_session(self, keep_estop: bool = True) -> None:
+        self._release_caps(self.controller_caps)
+        self.controller_caps = {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""}
         self.peer = None
         self.pending = False
         self.authenticated = False
@@ -383,6 +416,8 @@ class ReferenceServer:
             self.estop_latched = False
 
     def reset_viewer(self, v: dict) -> None:
+        self._release_caps(v.get("caps", {}))
+        v["caps"] = {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""}
         v["pending"] = False
         v["authenticated"] = False
         v["ready"] = False
@@ -402,7 +437,7 @@ class ReferenceServer:
             return
         ack = messages.HelloAck(1, 0, self.session_id, self.cap["robot_id"],
                                 self.cap.get("name", "robot"), self.cap["form"],
-                                self.robot_nonce, self.caps_hash,
+                                self.robot_nonce, self.controller_caps["hash"],
                                 self.args.ctrl_port, 0, 0, 0, self.args.web_port, 1)
         self.send(frame.T_HELLO_ACK, messages.pack_hello_ack(ack), addr=addr, encrypt=False)
 
@@ -441,6 +476,8 @@ class ReferenceServer:
         self.app_nonce = hello["app_nonce"]
         self.robot_nonce = os.urandom(16)
         self.ctx = crypto.CryptoContext(self.secret, self.app_nonce, self.robot_nonce)
+        self.controller_caps = self._make_caps()
+        self._bind_caps(self.controller_caps)
         self._send_hello_ack(addr)
 
     def on_auth(self, f: frame.Frame, addr) -> None:
@@ -480,7 +517,7 @@ class ReferenceServer:
     def _send_viewer_hello_ack(self, v: dict) -> None:
         ack = messages.HelloAck(1, 0, v["session_id"], self.cap["robot_id"],
                                 self.cap.get("name", "robot"), self.cap["form"],
-                                v["robot_nonce"], self.caps_hash,
+                                v["robot_nonce"], v["caps"]["hash"],
                                 self.args.ctrl_port, 0, 0, 0, self.args.web_port, 1)
         self.send_viewer(v, frame.T_HELLO_ACK, messages.pack_hello_ack(ack), encrypt=False)
 
@@ -514,6 +551,8 @@ class ReferenceServer:
         v["app_nonce"] = hello["app_nonce"]
         v["robot_nonce"] = os.urandom(16)
         v["ctx"] = crypto.CryptoContext(self.secret, v["app_nonce"], v["robot_nonce"])
+        v["caps"] = self._make_caps()
+        self._bind_caps(v["caps"])
         self._send_viewer_hello_ack(v)
 
     def on_viewer_auth(self, f: frame.Frame, addr) -> None:
@@ -746,7 +785,7 @@ class ReferenceServer:
             self.args.drop_caps -= 1
             self.stats["caps_dropped"] = self.stats.get("caps_dropped", 0) + 1
             return
-        payload = messages.pack_caps(self.cap_bytes)
+        payload = messages.pack_caps(self.controller_caps["bytes"])
         parts = frag.fragment(payload, 1190, 0x1000)
         for idx, part in enumerate(parts):
             flags = frame.F_LAST_FRAG if idx == len(parts) - 1 else 0
@@ -757,7 +796,7 @@ class ReferenceServer:
             self.args.drop_caps -= 1
             self.stats["caps_dropped"] = self.stats.get("caps_dropped", 0) + 1
             return
-        payload = messages.pack_caps(self.cap_bytes)
+        payload = messages.pack_caps(v["caps"]["bytes"])
         parts = frag.fragment(payload, 1190, 0x2000)
         for idx, part in enumerate(parts):
             flags = frame.F_LAST_FRAG if idx == len(parts) - 1 else 0
@@ -828,6 +867,8 @@ class ReferenceServer:
     def loop_timers(self) -> None:
         now = time.monotonic()
         if self.pending and now - self.pending_since > self.args.session_timeout_ms / 1000.0:
+            self._release_caps(self.controller_caps)
+            self.controller_caps = {"bytes": self.cap_bytes, "hash": self.caps_hash, "token": ""}
             self.pending = False
             if self.peer:
                 self.peer = None
@@ -853,6 +894,7 @@ class ReferenceServer:
             if expired:
                 if rekey:
                     self.stats["seq_rekey"] += 1
+                self._release_caps(v.get("caps", {}))
                 del self.viewers[addr]
         if self.armed and now - self.last_valid_ctrl > self.args.watchdog_ms / 1000.0:
             self.armed = False
@@ -884,9 +926,11 @@ class ReferenceServer:
                 raise SystemExit(f"model zip not found: {model_file}")
             ModelHandler.file = model_file
             ModelHandler.route = self.args.model_route
-            ModelHandler.token = self.model_token
-            ModelHandler.expires_at = self.model_token_expires
-            ModelHandler.uses = self.args.model_token_uses
+            with ModelHandler.tokens_lock:
+                ModelHandler.tokens.clear()
+            ModelHandler.require_auth = self.args.model_token_auto or bool(self.args.model_token)
+            if self.args.model_token and not self.args.model_token_auto:
+                ModelHandler.add_token(self.args.model_token, 0.0, self.args.model_token_uses)
             scheme = "http"
             if bool(self.args.tls_cert) != bool(self.args.tls_key):
                 raise SystemExit("TLS requires both --tls-cert and --tls-key")
@@ -904,7 +948,7 @@ class ReferenceServer:
                 model_server = ThreadingHTTPServer(
                     (self.args.bind, self.args.web_port), ModelHandler)
             threading.Thread(target=model_server.serve_forever, daemon=True).start()
-            auth = " (token required)" if self.model_token else ""
+            auth = " (token required)" if ModelHandler.require_auth else ""
             print(f"[model-{scheme}] {self.args.bind}:{self.args.web_port} serving {model_file} "
                   f"at {self.args.model_route}{auth}", flush=True)
         print(f"[server] ctrl={self.args.bind}:{self.args.ctrl_port} "
