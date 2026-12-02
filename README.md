@@ -6,7 +6,7 @@
 
 > 仓库：<https://github.com/track-tech/Uni-RoboController>
 >
-> 状态：**S1/S2 完成 + Android M20 viewer（2026-12-01）**。已交付协议/CTS/mock/参考 Agent、
+> 状态：**v0.1.0-m20 RC 已冻结（2026-12-02）**；S1/S2 完成 + Android M20 viewer。已交付协议/CTS/mock/参考 Agent、
 > 横屏 Compose 驾驶页、M20_Piper 真实 URDF+STL 实时同步、viewer 只读/多会话、
 > 模型包 hash/HTTP(S)/token/缓存。范围按 B 方案（见
 > [ADR-0014](docs/adr/0014-scope-app-protocol-cts.md)）：本项目交付

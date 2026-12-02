@@ -2,7 +2,7 @@
 
 ## Unreleased — 2026-12-02（M20 viewer 基线）
 
-首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**已推送 main，GitHub Actions 全绿。**
+首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**v0.1.0-m20 RC 冻结；已推送 main，GitHub Actions 全绿。**
 
 ### Added
 
