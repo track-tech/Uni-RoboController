@@ -257,18 +257,18 @@ jobs:
       - name: 构建 release APK
         working-directory: android
         run: ./gradlew :app:assembleRelease --no-daemon
-      - name: 检查 release APK 资产
-        run: python3 tools/check_apk_assets.py --apk android/app/build/outputs/apk/release/app-release-unsigned.apk --expect present
+      - name: 检查 release APK 默认无资产
+        run: python3 tools/check_apk_assets.py --apk android/app/build/outputs/apk/release/app-release-unsigned.apk --expect absent
       - name: 上传 release APK
         uses: actions/upload-artifact@v4
         with:
           name: urc-release-apk
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: 构建无资产 release 并检查
+      - name: 构建带资产 release 并检查
         working-directory: android
         run: |
-          ./gradlew :app:assembleRelease -PexcludeM20Assets=true --no-daemon
-          python3 ../tools/check_apk_assets.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --expect absent
+          ./gradlew :app:assembleRelease -PincludeM20Assets=true --no-daemon
+          python3 ../tools/check_apk_assets.py --apk app/build/outputs/apk/release/app-release-unsigned.apk --expect present
       - if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # 生成可交付的本地 release 目录（APK 为 unsigned）。
+# 默认 release 不含内置模型资产；--with-assets 显式打回。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 VERSION="0.1.0-m20"
-NO_ASSETS=0
+NO_ASSETS=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --version) VERSION="$2"; shift 2 ;;
+    --with-assets) NO_ASSETS=0; shift ;;
     --no-assets) NO_ASSETS=1; shift ;;
     *) echo "unknown arg: $1"; exit 2 ;;
   esac
@@ -19,8 +21,8 @@ rm -rf "$DIST"
 mkdir -p "$DIST"
 
 GRADLE_ARGS=(:app:assembleRelease)
-if [[ "$NO_ASSETS" == "1" ]]; then
-  GRADLE_ARGS+=(-PexcludeM20Assets=true)
+if [[ "$NO_ASSETS" == "0" ]]; then
+  GRADLE_ARGS+=(-PincludeM20Assets=true)
 fi
 (
   cd android

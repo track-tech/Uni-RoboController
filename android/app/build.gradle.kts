@@ -34,14 +34,24 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
-    // 模型资产单独放在 src/bundled/assets；默认打包，-PexcludeM20Assets=true 时排除。
+    // 模型资产单独放在 src/bundled/assets：
+    // - debug 默认打包，可用 -PexcludeM20Assets=true 去掉（联调下载路径）；
+    // - release 默认不打包，可用 -PincludeM20Assets=true 显式打回内置资产。
     val excludeM20Assets = providers.gradleProperty("excludeM20Assets")
         .orNull?.toBoolean() == true
+    val includeM20Assets = providers.gradleProperty("includeM20Assets")
+        .orNull?.toBoolean() == true
     sourceSets {
-        getByName("main") {
+        getByName("debug") {
             assets.srcDirs(
                 listOf("src/main/assets") +
                     if (excludeM20Assets) emptyList() else listOf("src/bundled/assets"),
+            )
+        }
+        getByName("release") {
+            assets.srcDirs(
+                listOf("src/main/assets") +
+                    if (includeM20Assets) listOf("src/bundled/assets") else emptyList(),
             )
         }
     }
