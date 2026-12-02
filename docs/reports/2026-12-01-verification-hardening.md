@@ -159,7 +159,7 @@
 
 ### 2.18 质量门禁（ASAN/lint/Werror）
 
-- ASAN+UBSAN 构建通过；`ctest` 5/5；全量 CTS 30 passed，`detect_leaks=1` 无泄漏/UB；
+- ASAN+UBSAN 构建通过；`ctest` 5/5；全量 CTS 31 passed，`detect_leaks=1` 无泄漏/UB；
 - C++ `-DURC_WERROR=ON` 全目标构建通过；
 - Android `:app:lintDebug` 通过（仅既有 DefaultLocale/横屏/图标警告，新代码无新增）；
 - CI android-build 增加 `:app:lintDebug` 与 `-DURC_WERROR=ON`。
@@ -304,15 +304,15 @@ cd android && ./gradlew :app:testDebugUnitTest   # 25 tests, 0 failed
 python tools/codec_ref/difftest.py --all           # exit 0
 
 # 5) CTS（Python ref / C++ mock；mock 额外跑 M20 capability）
-python -m pytest conformance -m dynamic -q         # 30 passed
+python -m pytest conformance -m dynamic -q         # 31 passed
 URC_CTS_SERVER_BIN=agent/build/mock_robot \
 URC_CTS_TARGET_KIND=mock URC_CTS_REQUIRE_EXTERNAL=1 \
-python -m pytest conformance -m dynamic -q         # 30 passed（含 viewer/health/root pose/caps/seq/handshake），P0 11/11
+python -m pytest conformance -m dynamic -q         # 31 passed（含 viewer/health/root pose/caps/seq/handshake），P0 11/11
 
 # M20 capability + joint_ranges 交叉验证
 URC_CTS_SERVER_BIN=agent/build/mock_robot URC_CTS_TARGET_KIND=mock \
 URC_CTS_CAPABILITY=protocol/examples/capability.m20_piper.json \
-python -m pytest conformance -m dynamic -q         # 30 passed，P0 14/14
+python -m pytest conformance -m dynamic -q         # 31 passed，P0 14/14
 
 # 6) 模拟器回归（android-35 x86_64 / SwiftShader）
 # LIVE：MODEL #281 · 24 关节 · 20 Hz、无越界告警；
