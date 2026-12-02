@@ -62,7 +62,7 @@ TLS 信任范围、缓存目录）都有明确限制，并有单测/CTS/模拟�
 
 | 风险 | 级别 | 建议 |
 |---|---|---|
-| token 默认可无限复用 | 中 | 生产设 `--model-token-uses 1` + 短 TTL；仍非按会话 |
+| 静态 token 可跨会话复用 | 中 | 生产用 `--model-token-auto` + 短 TTL/uses；auto token 按会话隔离并随会话注销 |
 | 测试私钥入库 | 低（仅 debug） | 生产证书独立签发；不要把 test key 打进 release |
 | release 默认内置资产 | 中 | 发布用 `-PexcludeM20Assets=true` + HTTPS 模型服务 |
 | token 为空即无鉴权 | 中 | 生产 capability 必须设置 token；CI 检查非空 |

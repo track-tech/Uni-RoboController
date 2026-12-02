@@ -18,7 +18,7 @@
 - `--model-token` 为静态 token；`--model-token-auto` 在启动时生成 16 字节随机 token，
   注入 CAPS 的 `model.token`，并可用 `--model-token-ttl` 设置有效期；
 - 自动 token 在 Agent 重启后变化，CAPS hash 随之变化；
-- token 可按下载次数限制（含单次票据语义），但仍不按 viewer/controller 会话区分。
+- token 可按下载次数限制（含单次票据语义）；按会话隔离见 ADR-0018。
 
 ## 后果
 
@@ -26,4 +26,4 @@
 - token 会出现在 App 内存与 HTTP 请求头，不应写入日志；
 - 模型下载禁用自动重定向，避免 Authorization 被转发到其他源；
 - 生产需要 HTTPS + 受系统信任证书；debug 的测试证书机制不适用于生产；
-- 后续可扩展为单次下载票据/按会话签发，而不改变传输方式。
+- 单次票据已实现；按会话签发见 ADR-0018。

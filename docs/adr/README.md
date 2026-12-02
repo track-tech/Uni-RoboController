@@ -18,6 +18,8 @@
 | [0014](0014-scope-app-protocol-cts.md) | 范围收敛为 App + 协议 + CTS + mock/最小参考 Agent | Accepted |
 | [0015](0015-seq-wrap-rekey.md) | seq 回绕前强制 rekey（0xF0000000） | Accepted |
 | [0016](0016-model-bundle-hash.md) | URDF+STL 模型包 hash 绑定 CAPS | Accepted |
+| [0017](0017-model-download-auth.md) | 模型下载 Bearer token | Accepted |
+| [0018](0018-session-model-token.md) | 模型 token 按 URC 会话隔离 | Accepted |
 
 ## 新增 ADR 的格式
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 2026-12-01（M20 viewer 基线）
+## Unreleased — 2026-12-02（M20 viewer 基线）
 
 首个可运行的 M20_Piper viewer + 协议内核 + 模型分发基线。**已推送 main，GitHub Actions 全绿。**
 
@@ -9,7 +9,7 @@
 - `:core:protocol` Kotlin 协议内核与 UrcClient：HELLO/AUTH/CAPS、TELEM/MODEL/VIDEO、viewer 角色、多 viewer、PING、fail-closed。
 - M20_Piper URDF+STL viewer：27 links / 26 joints / 24 DOF / 422,384 面；MODEL_STATE 实时同步、根位姿、STALE/INVALID。
 - 模型包 `urdf+stl/v1`：`bundle.json`、bundle hash、capability 绑定。
-- 模型分发：HTTP(S) 下载、Bearer token（静态/自动、TTL、次数）、zip 安全限制、缓存/淘汰/进度/取消/重试。
+- 模型分发：HTTP(S) 下载、Bearer token（静态/自动、按会话隔离、TTL、次数）、zip 安全限制、缓存/淘汰/进度/取消/重试。
 - Agent/mock：session 精确校验、CSPRNG、health、CTRL TTL、seq rekey、内置模型 HTTP(S)。
 - CTS：viewer/多 viewer、弱网重试、health、root pose、token TTL/单次、模型 HTTP 健壮性。
 - `tools/soak_viewers.py`：1 controller + 4 viewer soak。
@@ -24,7 +24,7 @@
 ### Security
 
 - zip-slip/条目/解压总量限制；下载 ≤64 MB。
-- token 常数时间比较、无重定向、TTL/次数限制。
+- token 常数时间比较、无重定向、TTL/次数限制；auto token 按 controller/viewer 会话隔离并随会话注销。
 - 模型服务 HTTPS（测试证书仅 debug）；release 无 cleartext/测试证书。
 - 详见 [安全审计](docs/reports/2026-12-01-security-audit.md)。
 
@@ -38,7 +38,7 @@
 
 ### Verification
 
-- C++ ctest 5/5；CTS mock 29 / ref 26+3；ASAN/UBSAN 29；120 s ASAN viewer soak；Werror。
+- C++ ctest 5/5；CTS mock 30 / ref 27+3；ASAN/UBSAN 30；120 s ASAN viewer soak；Werror。
 - Kotlin 16 / App 25 tests；lint 0；debug/release 构建成功。
 - CI android-build 构建并检查 release APK（31 assets）与无资产 release（0）；
 - 干净 checkout：bundle hash、static 8、C++ ctest、fresh clone Gradle 构建通过；
@@ -48,7 +48,7 @@
 - `tools/sign_release.sh` 用环境变量 keystore 签名并校验 release APK；apksigner 优先取 `ANDROID_HOME`。
 - Python ref 的 token 次数改为原子扣减，新增并发单次 token CTS；模型 HTTP 用例仅对 mock/ref-server 运行。
 - reference-agent 跳过 mock-only 故障注入；会话超时 P0 用例改为等待服务端统计。
-- 已知限制：token 不按 viewer/controller 会话区分；release 默认仍内置资产；GLB 现有导出是静态烘焙；未跑 GitHub CI。
+- 已知限制：静态 `--model-token` 仍为共享 token；release 默认仍内置资产；GLB 现有导出是静态烘焙。
 
 远端 CI：run 46705642033 全部 job 通过。
 
