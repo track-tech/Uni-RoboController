@@ -882,3 +882,46 @@ def test_model_token_per_session(make_server, tmp_path):
             assert len(response.read()) > 0
     controller.close()
     viewer.close()
+
+
+@pytest.mark.cts_id("CTS-M-06")
+@pytest.mark.model_http
+def test_model_token_multi_viewer_isolation(make_server, tmp_path):
+    """controller + 4 viewer 的 token 必须两两不同，且各自均可下载。"""
+    kind = os.environ.get("URC_CTS_TARGET_KIND", "ref-server")
+    if os.environ.get("URC_CTS_TARGET") or kind not in ("mock", "ref-server"):
+        pytest.skip("model HTTP is not exposed by this target")
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    web_port = probe.getsockname()[1]
+    probe.close()
+    zip_path = tmp_path / "model.zip"
+    with zipfile.ZipFile(zip_path, "w") as archive:
+        archive.writestr("bundle.json", "{}")
+    server = make_server([
+        "--model-zip", str(zip_path), "--model-token-auto",
+        "--web-port", str(web_port),
+    ])
+    url = f"http://127.0.0.1:{web_port}/api/v1/model/m20_piper.zip"
+    controller = _client(server)
+    controller.connect(arm=False)
+    tokens = [controller.caps["model"]["token"]]
+    viewers = []
+    try:
+        for _ in range(4):
+            viewer = _client(server)
+            viewer.hello(role=1)
+            viewer.auth()
+            viewer.request_viewer()
+            tokens.append(viewer.caps["model"]["token"])
+            viewers.append(viewer)
+        assert len(set(tokens)) == 5, "controller/viewer token 必须两两不同"
+        for token in tokens:
+            req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
+            with urllib.request.urlopen(req, timeout=3) as response:
+                assert response.status == 200
+                assert len(response.read()) > 0
+    finally:
+        for viewer in viewers:
+            viewer.close()
+        controller.close()
