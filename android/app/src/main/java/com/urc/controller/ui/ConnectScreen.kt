@@ -1,6 +1,5 @@
 package com.urc.controller.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,332 +8,293 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.urc.controller.data.DeviceStatus
-import com.urc.controller.data.NearbyDevice
-import com.urc.controller.data.RecentConnection
-import com.urc.controller.data.RobotProfile
-import com.urc.controller.data.RobotTelemetry
-import com.urc.controller.data.fakeNearbyDevices
-import com.urc.controller.data.fakeRecentConnections
-import com.urc.controller.data.fakeRobotProfile
-import com.urc.controller.data.fakeTelemetry
-import com.urc.controller.input.GamepadState
+import com.urc.controller.robot.LinkStatus
+import com.urc.controller.robot.RobotLink
+import androidx.compose.runtime.collectAsState
 
 /**
- * 连接页：机器人主视觉 + 连接按钮 + 附近设备 + 最近连接。
+ * 连接页：真实 UDP 链路参数 + controller claim。
  *
- * 本轮全部使用 [com.urc.controller.data.FakeRobot] 假数据，点击连接直接进入驾驶页，
- * 不发起任何网络请求；后续接入发现/配对协议时替换数据源即可。
+ * 连接成功后进入驾驶页；secret 为 32 B 的 hex（可带空格/冒号）。
  */
 @Composable
-fun ConnectScreen(onConnect: () -> Unit) {
-    val tick = rememberTicker()
-    val idlePad = remember { GamepadState() }
-    val telemetry = fakeTelemetry(tick, idlePad)
-
-    Row(
-        Modifier
-            .fillMaxSize()
-            .background(UrcBg)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        HeroPane(
-            profile = fakeRobotProfile,
-            telemetry = telemetry,
-            pad = idlePad,
-            onConnect = onConnect,
-            modifier = Modifier.weight(0.92f).fillMaxHeight(),
-        )
-        LibraryPane(
-            profile = fakeRobotProfile,
-            onConnect = onConnect,
-            modifier = Modifier.weight(1.08f).fillMaxHeight(),
-        )
-    }
-}
-
-@Composable
-private fun HeroPane(
-    profile: RobotProfile,
-    telemetry: RobotTelemetry,
-    pad: GamepadState,
-    onConnect: () -> Unit,
-    modifier: Modifier = Modifier,
+fun ConnectScreen(
+    initialHost: String?,
+    initialPort: Int,
+    initialSecret: String?,
+    onConnected: () -> Unit,
 ) {
-    Surface(
-        modifier,
-        color = Color.White,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, UrcLine),
-    ) {
-        Column(Modifier.fillMaxSize().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text(
-                        "UNI-ROBOCONTROLLER",
-                        color = UrcOrange,
-                        fontSize = 6.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Text("连接", color = UrcInk, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Spacer(Modifier.weight(1f))
-                Pill("● 演示数据", bg = UrcSoft, fg = UrcMuted)
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFFF8F7F3), Color(0xFFEFEEE8))))
-                    .border(1.dp, UrcLine, RoundedCornerShape(18.dp)),
-            ) {
-                RobotCanvas(
-                    telemetry = telemetry,
-                    pad = pad,
-                    modifier = Modifier.fillMaxSize(),
-                    anchorX = 0.40f,
-                    showLabels = false,
-                )
-                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                    Pill("● 已配对", bg = UrcGreenSoft, fg = UrcGreenInk)
-                }
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                    Pill("LAN", bg = Color.White.copy(alpha = 0.86f), fg = Color(0xFF6E6D68))
-                }
-                Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
-                    Pill("固件 ${profile.firmware}", bg = Color.White.copy(alpha = 0.86f), fg = Color(0xFF6E6D68))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(profile.name, color = UrcInk, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        "${profile.form} · 固件 ${profile.firmware} · 已配对",
-                        color = UrcMuted,
-                        fontSize = 7.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(UrcGreen))
-                        Spacer(Modifier.width(4.dp))
-                        Text("已就绪", color = UrcGreenInk, fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("等待连接", color = UrcMuted, fontSize = 7.sp)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            ConnectButton(onConnect)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryAction("⌗", "扫码配对", Modifier.weight(1f))
-                SecondaryAction("⌁", "手动 IP", Modifier.weight(1f))
-            }
-        }
-    }
-}
+    val c = UrcColors.current
+    val dark = LocalDarkTheme.current
+    val toggle = LocalToggleTheme.current
+    val status by RobotLink.status.collectAsState()
+    val error by RobotLink.error.collectAsState()
 
-@Composable
-private fun ConnectButton(onConnect: () -> Unit) {
+    var host by rememberSaveable { mutableStateOf(initialHost?.takeIf { it.isNotBlank() } ?: "10.0.2.2") }
+    var port by rememberSaveable { mutableStateOf(if (initialPort > 0) initialPort.toString() else "47800") }
+    var secret by rememberSaveable { mutableStateOf(initialSecret ?: "") }
+    var validation by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(status) {
+        if (status == LinkStatus.Connected) onConnected()
+    }
+
+
     Box(
         Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(UrcInk)
-            .clickable(onClick = onConnect),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("连接并解锁", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.width(7.dp))
-            Box(
-                Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(UrcOrange),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("→", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SecondaryAction(glyph: String, label: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(UrcSoft)
-            .clickable { }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Text(glyph, color = UrcMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = Color(0xFF4A4944), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun LibraryPane(profile: RobotProfile, onConnect: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        SectionHeader(title = "附近设备", countText = "${fakeNearbyDevices.size} 台", pillText = "● 局域网")
-        Spacer(Modifier.height(6.dp))
-        fakeNearbyDevices.forEach { device ->
-            DeviceCard(device = device, onConnect = onConnect, modifier = Modifier.fillMaxWidth().weight(1f))
-            Spacer(Modifier.height(7.dp))
-        }
-        SectionHeader(title = "最近连接", countText = "仅本机")
-        Spacer(Modifier.height(6.dp))
-        fakeRecentConnections.forEach { recent ->
-            RecentRow(recent = recent, onConnect = onConnect, modifier = Modifier.fillMaxWidth().weight(0.7f))
-            Spacer(Modifier.height(6.dp))
-        }
-        Text(
-            "假数据演示：连接不发起网络请求，直接进入驾驶页。",
-            color = UrcMuted,
-            fontSize = 7.sp,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "${profile.name} · ${profile.jointCount} DOF · ${profile.modelBundle}",
-            color = UrcMuted.copy(alpha = 0.8f),
-            fontSize = 6.sp,
-        )
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    countText: String? = null,
-    pillText: String? = null,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = UrcInk, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-        if (countText != null) {
-            Spacer(Modifier.width(5.dp))
-            Text(countText, color = UrcMuted, fontSize = 7.sp, fontWeight = FontWeight.Medium)
-        }
-        Spacer(Modifier.weight(1f))
-        if (pillText != null) {
-            Pill(pillText, bg = UrcGreenSoft, fg = UrcGreenInk)
-        }
-    }
-}
-
-@Composable
-private fun DeviceCard(device: NearbyDevice, onConnect: () -> Unit, modifier: Modifier = Modifier) {
-    val online = device.status != DeviceStatus.Offline
-    Surface(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = online, onClick = onConnect),
-        color = Color.White,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, UrcLine),
+            .fillMaxSize()
+            .background(c.bg),
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(
+            // 主视觉
+            Column(
                 Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (online) UrcWarnSoft else UrcSoft),
-                contentAlignment = Alignment.Center,
+                    .weight(0.95f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.surface)
+                    .border(1.dp, c.line, RoundedCornerShape(22.dp))
+                    .padding(16.dp),
             ) {
-                Text("◈", color = if (online) UrcOrange else UrcMuted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(device.name, color = if (online) UrcInk else UrcMuted, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.width(6.dp))
-                    DeviceStatusPill(device.status)
+                    Column(Modifier.weight(1f)) {
+                        Text("UNI-ROBOCONTROLLER", color = c.accent, fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                        Text("连接机器人", color = c.ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    SmallPill("● 待连接", c.amberBg, c.amber)
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(device.note, color = UrcMuted, fontSize = 7.sp)
-                Text(device.signal, color = UrcMuted.copy(alpha = 0.75f), fontSize = 6.sp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(vertical = 14.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.verticalGradient(listOf(c.surface2, c.bg)))
+                        .border(1.dp, c.line, RoundedCornerShape(16.dp)),
+                ) {
+                    LiveModelView(Modifier.fillMaxSize(), light = !dark)
+                    Box(Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                        SmallPill("● M20_Piper", c.greenBg, c.greenInk)
+                    }
+                    Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                        SmallPill("URDF · 24 DOF", c.surface2, c.muted)
+                    }
+                    Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                        SmallPill("LAN · UDP", c.surface2, c.muted)
+                    }
+                }
+                Text("M20_Piper", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("四足 + 机械臂 · URDF+STL · 24 DOF", color = c.muted, fontSize = 11.sp)
             }
-            Box(
+
+            // 连接参数
+            Column(
                 Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(if (online) UrcInk else UrcSoft),
-                contentAlignment = Alignment.Center,
+                    .weight(1.05f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("›", color = if (online) Color.White else UrcMuted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("连接参数", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.line, RoundedCornerShape(9.dp))
+                            .clickable { toggle() }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    ) {
+                        Text(if (dark) "☀ 浅色" else "☾ 深色", color = c.ink, fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.surface)
+                        .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("主机 / 端口", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = host,
+                            onValueChange = { host = it },
+                            modifier = Modifier.weight(1.6f),
+                            singleLine = true,
+                            label = { Text("host") },
+                            colors = fieldColors(c),
+                        )
+                        OutlinedTextField(
+                            value = port,
+                            onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("port") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = fieldColors(c),
+                        )
+                    }
+                    Text("32 字节 secret（hex）", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = secret,
+                        onValueChange = { secret = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("secret hex") },
+                        placeholder = { Text("64 位 hex，可带空格/冒号", fontSize = 11.sp) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = fieldColors(c),
+                    )
+                    Text(
+                        "mock/参考 Agent 的 secret 见启动参数；生产由配对流程下发。",
+                        color = c.faint,
+                        fontSize = 10.sp,
+                    )
+                }
+
+                if (validation != null || error != null) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(c.redBg)
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            validation ?: error ?: "",
+                            color = c.red,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(c.accent)
+                            .clickable(enabled = status != LinkStatus.Connecting) {
+                                val p = port.toIntOrNull()
+                                val bytes = RobotLink.parseSecretHex(secret)
+                                validation = when {
+                                    host.isBlank() -> "请输入 host"
+                                    p == null || p !in 1..65535 -> "端口无效"
+                                    bytes == null -> "secret 需要 64 位 hex（32 字节）"
+                                    else -> null
+                                }
+                                if (validation == null && p != null && bytes != null) {
+                                    RobotLink.connectController(host.trim(), p, bytes)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (status == LinkStatus.Connecting) {
+                            CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White,
+                                strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            if (status == LinkStatus.Connecting) "连接中…" else "连接并解锁 →",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .width(88.dp)
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.line, RoundedCornerShape(13.dp))
+                            .clickable { secret = "" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("清空", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(
+                    "连接后不会自动 arm；在驾驶页点「ARM」才允许运动。",
+                    color = c.faint,
+                    fontSize = 10.sp,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DeviceStatusPill(status: DeviceStatus) {
-    val (bg, fg) = when (status) {
-        DeviceStatus.Paired -> UrcGreenSoft to UrcGreenInk
-        DeviceStatus.Unpaired -> UrcWarnSoft to Color(0xFFB4481F)
-        DeviceStatus.Offline -> UrcSoft to UrcMuted
-    }
-    Pill(status.label, bg = bg, fg = fg)
-}
+private fun fieldColors(c: UrcPalette) = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = c.accent,
+    unfocusedBorderColor = c.line,
+    focusedLabelColor = c.accent,
+    unfocusedLabelColor = c.muted,
+    focusedTextColor = c.ink,
+    unfocusedTextColor = c.ink,
+    cursorColor = c.accent,
+    focusedContainerColor = c.surface,
+    unfocusedContainerColor = c.surface,
+)
 
 @Composable
-private fun RecentRow(recent: RecentConnection, onConnect: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onConnect),
-        color = Color.White,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, UrcLine),
+fun SmallPill(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(UrcGreen))
-            Spacer(Modifier.width(7.dp))
-            Column(Modifier.weight(1f)) {
-                Text(recent.name, color = Color(0xFF2E2D2A), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text("${recent.timeText} · ${recent.durationText}", color = UrcMuted, fontSize = 7.sp)
-            }
-            Text("›", color = UrcMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
+        Text(text, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }

@@ -1,198 +1,200 @@
 package com.urc.controller.ui
 
-import java.util.Locale
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.urc.controller.data.JointUi
-import com.urc.controller.data.RobotProfile
-import com.urc.controller.data.RobotTelemetry
-import com.urc.controller.data.fakeRobotProfile
-import com.urc.controller.data.fakeTelemetry
-import com.urc.controller.input.GamepadState
+import com.urc.controller.robot.LinkStatus
+import com.urc.controller.robot.RobotLink
+import com.urc.protocol.Telemetry
 
-/**
- * 模型页：大 URDF 视窗 + 关节状态/限位 + 遥测卡片。
- *
- * 与驾驶页共用 [UrdfPanel] 和 [fakeTelemetry]；返回按钮或“驾驶”Tab 回到驾驶页。
- */
+/** 模型管理页：真实 CAPS + 遥测 + 共用 3D 视口。 */
 @Composable
-fun ModelScreen(pad: GamepadState, onBack: () -> Unit, onOpenViewer: () -> Unit) {
-    val tick = rememberTicker()
-    val telemetry = fakeTelemetry(tick, pad)
-    val profile = fakeRobotProfile
+fun ModelScreen(pad: com.urc.controller.input.GamepadState, onBack: () -> Unit, onOpenViewer: () -> Unit) {
+    val c = UrcColors.current
+    val dark = LocalDarkTheme.current
+    val toggle = LocalToggleTheme.current
+    val status by RobotLink.status.collectAsState()
+    val capability by RobotLink.capability.collectAsState()
+    val telemetry by RobotLink.telemetry.collectAsState()
+    val model by RobotLink.model.collectAsState()
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(UrcBg)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(c.bg)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        ModelTopBar(profile, onBack, onOpenViewer)
+        // top bar
+        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(c.surface2)
+                    .border(1.dp, c.line, CircleShape).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { Text("‹", color = c.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(capability?.robotName ?: "M20_Piper", color = c.ink, fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold)
+                Text("模型 / 关节限位", color = c.muted, fontSize = 10.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            SmallPill(
+                if (status == LinkStatus.Connected) "● LIVE 已连接" else "○ 未连接",
+                if (status == LinkStatus.Connected) c.greenBg else c.amberBg,
+                if (status == LinkStatus.Connected) c.greenInk else c.amber,
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(9.dp)).background(c.ink)
+                    .clickable(onClick = onOpenViewer).padding(horizontal = 12.dp, vertical = 7.dp),
+            ) { Text("打开 3D 模型 ›", color = c.bg, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.width(10.dp))
+            Row(
+                Modifier.clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                    .border(1.dp, c.line, RoundedCornerShape(9.dp)).padding(3.dp),
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onBack)
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
+                ) { Text("驾驶控制", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp)).background(c.accent)
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
+                ) { Text("模型查看", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            Spacer(Modifier.weight(1f))
+            SmallPill("◷ ${telemetry?.linkRttUs?.div(1000) ?: 0} ms", c.surface2, c.muted)
+            Spacer(Modifier.width(6.dp))
+            SmallPill("${capability?.telemetryHz ?: 30} Hz", c.surface2, c.muted)
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                    .border(1.dp, c.line, RoundedCornerShape(9.dp)).clickable { toggle() },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (dark) "☀" else "☾", color = c.muted, fontSize = 15.sp) }
+        }
+
         Row(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(top = 8.dp),
+            Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            UrdfPanel(
-                telemetry = telemetry,
-                pad = pad,
-                modifier = Modifier.weight(1.5f).fillMaxHeight(),
-            )
+            Box(
+                Modifier.weight(1.5f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                    .background(c.viewport).border(1.dp, c.line, RoundedCornerShape(16.dp)),
+            ) {
+                LiveModelView(Modifier.fillMaxSize(), background = c.viewport, light = !dark)
+                Row(Modifier.align(Alignment.TopStart).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    SmallPill("● LIVE", c.greenBg, c.greenInk)
+                    SmallPill("URDF 预览", c.chipBg, c.muted)
+                }
+                Text(
+                    "拖动旋转 · 双指缩放",
+                    color = c.faint, fontSize = 10.sp,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                )
+            }
+
             Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
+                Modifier.weight(0.95f).fillMaxHeight().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatRow(profile)
-                JointLimitCard(telemetry, profile)
-                TelemetryCard(profile)
-                BundleCard(profile)
+                StatsCard(c, capability, model)
+                JointsCard(c, capability, model)
+                BundleCard(c, capability)
             }
         }
     }
 }
 
 @Composable
-private fun ModelTopBar(profile: RobotProfile, onBack: () -> Unit, onOpenViewer: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircleButton("‹", onClick = onBack)
-        Spacer(Modifier.width(8.dp))
-        Text(profile.name, color = UrcInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.width(6.dp))
-        Box(Modifier.size(5.dp).clip(CircleShape).background(UrcGreen))
-        Spacer(Modifier.width(4.dp))
-        Text("已连接", color = UrcGreenInk, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(8.dp))
-        Pill("◉ URDF 同步", bg = UrcGreenSoft, fg = UrcGreenInk)
-        Spacer(Modifier.width(6.dp))
-        Pill(
-            "打开 3D 模型 ›",
-            bg = UrcInk,
-            fg = Color.White,
-            modifier = Modifier.clickable(onClick = onOpenViewer),
-        )
-        Spacer(Modifier.width(12.dp))
-        UrcTabs(MainTab.Model) { tab ->
-            if (tab == MainTab.Drive) onBack()
-        }
-        Spacer(Modifier.weight(1f))
-        Pill("◷ ${profile.linkRttMs} ms", bg = UrcSoft, fg = Color(0xFF4A4944))
-        Spacer(Modifier.width(5.dp))
-        Pill("${profile.battery}%", bg = UrcSoft, fg = Color(0xFF4A4944))
-        Spacer(Modifier.width(5.dp))
-        Pill("ARMED", bg = UrcGreenSoft, fg = UrcGreenInk)
-    }
-}
-
-@Composable
-private fun StatRow(profile: RobotProfile) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        StatCard(value = "${profile.jointCount}", label = "JOINTS", modifier = Modifier.weight(1f))
-        StatCard(value = "${profile.stateAgeMs} ms", label = "STATE AGE", modifier = Modifier.weight(1f))
-        StatCard(value = "✓", label = "ORDER", valueColor = UrcGreenInk, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun StatCard(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color = UrcInk,
+private fun StatsCard(
+    c: UrcPalette,
+    cap: com.urc.controller.robot.CapabilityInfo?,
+    model: com.urc.protocol.ModelState?,
 ) {
-    Surface(
-        modifier.height(44.dp),
-        color = Color.White,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, UrcLine),
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(13.dp)).padding(14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            Text(label, color = UrcMuted, fontSize = 6.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
-        }
+        Stat("${cap?.jointOrder?.size ?: 26}", "JOINTS", c)
+        Stat("${cap?.dof ?: 24}", "DOF", c)
+        Stat("${model?.jointPos?.size ?: "--"}", "STATE", c)
+        Stat(cap?.modelFormat?.substringBefore('/') ?: "urdf", "FORMAT", c)
     }
 }
 
 @Composable
-private fun JointLimitCard(telemetry: RobotTelemetry, profile: RobotProfile) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = Color.White,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, UrcLine),
+private fun Stat(v: String, k: String, c: UrcPalette) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(v, color = c.monoInk, fontFamily = FontFamily.Monospace, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(k, color = c.muted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun JointsCard(
+    c: UrcPalette,
+    cap: com.urc.controller.robot.CapabilityInfo?,
+    model: com.urc.protocol.ModelState?,
+) {
+    val joints = model?.jointPos ?: FloatArray(0)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(13.dp)).padding(12.dp),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("关节状态", color = UrcInk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.width(4.dp))
-                Text("${telemetry.joints.size} / ${profile.jointCount}", color = UrcMuted, fontSize = 7.sp)
-                Spacer(Modifier.weight(1f))
-                Pill("HASH 一致", bg = UrcGreenSoft, fg = UrcGreenInk)
-            }
-            Spacer(Modifier.height(3.dp))
-            telemetry.joints.forEach { joint ->
-                JointLimitRow(joint)
-            }
-            val warnJoint = telemetry.joints.firstOrNull { it.nearLimit }
-            if (warnJoint != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(UrcWarnSoft)
-                        .padding(horizontal = 7.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        "⚠ ${warnJoint.name} 接近限位 ${fmt(warnJoint.value)} / ${fmt(warnJoint.maxRad)}",
-                        color = Color(0xFFB4481F),
-                        fontSize = 6.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+        Row {
+            Text("关节角度", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("24 DOF · rad", color = c.faint, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (joints.isEmpty()) {
+            Text("等待 MODEL_STATE…", color = c.muted, fontSize = 11.sp)
+        } else {
+            val order = cap?.jointOrder ?: emptyList()
+            for (i in 0 until joints.size) {
+                val name = order.getOrNull(i) ?: "joint${i + 1}"
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = c.muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.width(80.dp), maxLines = 1)
+                    Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.surface2)) {
+                        val frac = (0.5f + joints[i].coerceIn(-1.5f, 1.5f) / 3f).coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c.accent))
+                    }
+                    Text("%+.2f".format(joints[i]), color = c.monoInk, fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace, modifier = Modifier.width(52.dp),
+                        textAlign = TextAlign.End)
                 }
             }
         }
@@ -200,124 +202,31 @@ private fun JointLimitCard(telemetry: RobotTelemetry, profile: RobotProfile) {
 }
 
 @Composable
-private fun JointLimitRow(joint: JointUi) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(27.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun BundleCard(c: UrcPalette, cap: com.urc.controller.robot.CapabilityInfo?) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(c.surface)
+            .border(1.dp, c.line, RoundedCornerShape(13.dp)).padding(14.dp),
     ) {
-        Column(Modifier.width(82.dp)) {
-            Text(
-                joint.name,
-                color = if (joint.nearLimit) Color(0xFFB4481F) else Color(0xFF2E2D2A),
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(joint.label, color = UrcMuted, fontSize = 6.sp)
+        Row {
+            Text("模型包", color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("BUNDLE", color = c.faint, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
         }
-        Box(
-            Modifier
-                .weight(1f)
-                .height(5.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(UrcSoft),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(joint.limitProgress)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(if (joint.nearLimit) UrcOrange else Color(0xFFFF8A4C)),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Column(Modifier.width(46.dp), horizontalAlignment = Alignment.End) {
-            Text(
-                fmt(joint.value),
-                color = if (joint.nearLimit) Color(0xFFB4481F) else Color(0xFF2E2D2A),
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.End,
-            )
-            Text(
-                "/ ${fmt(joint.maxRad)}",
-                color = UrcMuted,
-                fontSize = 5.5.sp,
-                textAlign = TextAlign.End,
-            )
-        }
+        Spacer(Modifier.height(6.dp))
+        KV("格式", cap?.modelFormat?.ifBlank { "--" } ?: "--", c)
+        KV("bundle hash", cap?.bundleHash?.take(16)?.plus("…") ?: "--", c)
+        KV("joint hash", cap?.jointOrderHash?.toString() ?: "--", c)
+        KV("base link", cap?.baseLink?.ifBlank { "--" } ?: "--", c)
+        KV("web port", cap?.webPort?.toString() ?: "--", c)
+        KV("token", if (cap?.modelToken.isNullOrBlank()) "无" else "按会话下发", c)
     }
 }
 
 @Composable
-private fun TelemetryCard(profile: RobotProfile) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = Color.White,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, UrcLine),
-    ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("遥测", color = UrcInk, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.width(4.dp))
-                Text("20 Hz", color = UrcMuted, fontSize = 7.sp)
-                Spacer(Modifier.weight(1f))
-                Pill("● 实时", bg = UrcGreenSoft, fg = UrcGreenInk)
-            }
-            Spacer(Modifier.height(5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TelemetryCell("FSM / 模式", profile.fsm, Modifier.weight(1f))
-                TelemetryCell("链路", "${profile.linkRttMs} ms · ${profile.linkLossPct}%", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TelemetryCell("电量", "${profile.battery}% · ${profile.voltage} V", Modifier.weight(1f))
-                TelemetryCell("策略", "${profile.strategy} · ${profile.strategyHz} Hz", Modifier.weight(1f))
-            }
-        }
+private fun KV(k: String, v: String, c: UrcPalette) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(k, color = c.muted, fontSize = 10.sp)
+        Spacer(Modifier.weight(1f))
+        Text(v, color = c.monoInk, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
     }
 }
-
-@Composable
-private fun TelemetryCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(label, color = UrcMuted, fontSize = 6.sp, fontWeight = FontWeight.Bold)
-        Text(value, color = Color(0xFF2E2D2A), fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-
-@Composable
-private fun BundleCard(profile: RobotProfile) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        color = Color.White,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, UrcLine),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(UrcGreenSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("✓", color = UrcGreenInk, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(profile.modelBundle, color = UrcInk, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "SHA-256 校验通过 · ${profile.modelSizeMb} MB",
-                    color = UrcMuted,
-                    fontSize = 6.sp,
-                )
-            }
-            Pill("已缓存 ✓", bg = UrcGreenSoft, fg = UrcGreenInk)
-        }
-    }
-}
-
-private fun fmt(value: Float): String = String.format(Locale.US, "%+.2f", value)

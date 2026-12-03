@@ -1,12 +1,16 @@
 package com.urc.controller.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.urc.controller.input.GamepadState
+import com.urc.controller.robot.RobotLink
 
 /** 轻量导航，不引入 Navigation 库：连接 → 驾驶 ⇄ 模型 → 3D 模型查看。 */
 enum class AppScreen {
@@ -31,6 +35,15 @@ fun UrcApp(
         )
     }
     val screen = AppScreen.valueOf(screenName)
+    val status by RobotLink.status.collectAsState()
+
+    // 调试/自动化入口：仅首次进入 App 时按 intent 参数自动连接 controller。
+    LaunchedEffect(Unit) {
+        val secret = linkSecret?.let(RobotLink::parseSecretHex)
+        if (!linkHost.isNullOrBlank() && linkPort > 0 && secret != null) {
+            RobotLink.connectController(linkHost, linkPort, secret)
+        }
+    }
 
     BackHandler(enabled = screen != AppScreen.Connect) {
         screenName = when (screen) {
@@ -42,11 +55,17 @@ fun UrcApp(
 
     when (screen) {
         AppScreen.Connect -> ConnectScreen(
-            onConnect = { screenName = AppScreen.Drive.name },
+            initialHost = linkHost,
+            initialPort = linkPort,
+            initialSecret = linkSecret,
+            onConnected = { screenName = AppScreen.Drive.name },
         )
         AppScreen.Drive -> DriveScreen(
             pad = pad,
-            onBack = { screenName = AppScreen.Connect.name },
+            onBack = {
+                RobotLink.disconnect()
+                screenName = AppScreen.Connect.name
+            },
             onOpenModel = { screenName = AppScreen.Model.name },
         )
         AppScreen.Model -> ModelScreen(

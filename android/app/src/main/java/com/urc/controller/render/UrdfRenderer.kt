@@ -84,6 +84,8 @@ class UrdfRenderer : GLSurfaceView.Renderer {
     private var uColor = 0
     private var uDim = 0
     private var uCam = 0
+    private var uLight = 0
+    private var lightTheme = false
     private var aPos = 0
     private var aNormal = 0
     private var bgPos = 0
@@ -143,6 +145,10 @@ class UrdfRenderer : GLSurfaceView.Renderer {
         dim = value.coerceIn(0.2f, 1f)
     }
 
+    fun setLightTheme(value: Boolean) {
+        lightTheme = value
+    }
+
     override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.02f, 0.03f, 0.045f, 1f)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -156,6 +162,7 @@ class UrdfRenderer : GLSurfaceView.Renderer {
         uColor = GLES20.glGetUniformLocation(modelProgram, "uColor")
         uDim = GLES20.glGetUniformLocation(modelProgram, "uDim")
         uCam = GLES20.glGetUniformLocation(modelProgram, "uCam")
+        uLight = GLES20.glGetUniformLocation(bgProgram, "uLight")
         aPos = GLES20.glGetAttribLocation(modelProgram, "aPos")
         aNormal = GLES20.glGetAttribLocation(modelProgram, "aNormal")
 
@@ -366,6 +373,7 @@ class UrdfRenderer : GLSurfaceView.Renderer {
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(false)
         GLES20.glUseProgram(bgProgram)
+        GLES20.glUniform1f(uLight, if (lightTheme) 1f else 0f)
         quadBuffer?.let { buffer ->
             GLES20.glEnableVertexAttribArray(bgPos)
             GLES20.glVertexAttribPointer(bgPos, 2, GLES20.GL_FLOAT, false, 0, buffer)
@@ -512,14 +520,16 @@ class UrdfRenderer : GLSurfaceView.Renderer {
         const val BG_FRAGMENT = """
             precision mediump float;
             varying vec2 vUv;
+            uniform float uLight;
             void main() {
-                vec3 bottom = vec3(0.012, 0.016, 0.024);
-                vec3 top = vec3(0.060, 0.080, 0.110);
+                vec3 bottom = mix(vec3(0.012, 0.016, 0.024), vec3(0.905, 0.902, 0.882), uLight);
+                vec3 top = mix(vec3(0.060, 0.080, 0.110), vec3(0.975, 0.972, 0.955), uLight);
                 vec3 col = mix(bottom, top, smoothstep(0.0, 1.0, vUv.y));
                 float r = distance(vUv, vec2(0.5, 0.60));
-                col += vec3(0.045, 0.065, 0.10) * smoothstep(0.60, 0.0, r);
+                col += mix(vec3(0.045, 0.065, 0.10), vec3(0.045, 0.03, 0.02), uLight)
+                       * smoothstep(0.60, 0.0, r);
                 float vig = smoothstep(1.05, 0.25, distance(vUv, vec2(0.5)));
-                col *= 0.72 + 0.28 * vig;
+                col *= mix(0.72 + 0.28 * vig, 0.94 + 0.06 * vig, uLight);
                 gl_FragColor = vec4(col, 1.0);
             }
         """
@@ -556,6 +566,8 @@ class UrdfGlView(context: android.content.Context) : GLSurfaceView(context) {
     fun setDemoEnabled(enabled: Boolean) = renderer.setDemoEnabled(enabled)
 
     fun setDim(value: Float) = renderer.setDim(value)
+
+    fun setLightTheme(value: Boolean) = renderer.setLightTheme(value)
 
     override fun performClick(): Boolean {
         super.performClick()

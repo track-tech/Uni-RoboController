@@ -2,6 +2,7 @@ package com.urc.controller.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +88,9 @@ fun ModelViewerScreen(
     autoSecretHex: String? = null,
 ) {
     val context = LocalContext.current
+    val c = UrcColors.current
+    val darkTheme = LocalDarkTheme.current
+    val toggleTheme = LocalToggleTheme.current
     var scene by remember { mutableStateOf<UrdfScene?>(null) }
     var cachePreferred by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -298,6 +302,8 @@ fun ModelViewerScreen(
         }
     }
 
+    LaunchedEffect(darkTheme) { glView?.setLightTheme(!darkTheme) }
+
     val invalid = hashError != null || linkError != null
     val stale = status == LinkStatus.Connected && modelAgeMs > 500
 
@@ -332,12 +338,13 @@ fun ModelViewerScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFF070A0F)),
+            .background(c.viewport),
     ) {
         AndroidView(
             factory = { ctx ->
                 UrdfGlView(ctx).also { view ->
                     glView = view
+                    view.setLightTheme(!darkTheme)
                     scene?.let(view::setScene)
                 }
             },
@@ -351,14 +358,17 @@ fun ModelViewerScreen(
                 .align(Alignment.TopStart)
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xD9070A0F),
-                        0.65f to Color(0x66070A0F),
-                        1f to Color(0x00070A0F),
+                        0f to c.surface.copy(alpha = 0.86f),
+                        0.65f to c.surface.copy(alpha = 0.42f),
+                        1f to Color.Transparent,
                     ),
                 ),
         )
 
         ViewerTopBar(
+            c = c,
+            dark = darkTheme,
+            onToggleTheme = toggleTheme,
             stats = scene?.stats,
             status = status,
             stale = stale,
@@ -392,7 +402,7 @@ fun ModelViewerScreen(
 
         Text(
             "拖动旋转 · 双指缩放",
-            color = Color.White.copy(alpha = 0.42f),
+            color = c.muted,
             fontSize = 9.sp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -408,9 +418,9 @@ fun ModelViewerScreen(
             ) {
                 CircularProgressIndicator(color = Color(0xFFFF5A1F), strokeWidth = 2.dp)
                 Spacer(Modifier.height(14.dp))
-                Text("正在下载模型包… $percent%", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
+                Text("正在下载模型包… $percent%", color = c.ink, fontSize = 12.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("来自 Agent · 约 21 MB", color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp)
+                Text("来自 Agent · 约 21 MB", color = c.muted, fontSize = 9.sp)
             }
         }
 
@@ -423,9 +433,9 @@ fun ModelViewerScreen(
             ) {
                 CircularProgressIndicator(color = Color(0xFFFF5A1F), strokeWidth = 2.dp)
                 Spacer(Modifier.height(14.dp))
-                Text("正在解析 URDF 与 STL 网格…", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("正在解析 URDF 与 STL 网格…", color = c.ink, fontSize = 12.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("27 个网格 · 约 21 MB", color = Color.White.copy(alpha = 0.4f), fontSize = 9.sp)
+                Text("27 个网格 · 约 21 MB", color = c.muted, fontSize = 9.sp)
             }
         }
 
@@ -464,6 +474,9 @@ fun ModelViewerScreen(
 
 @Composable
 private fun ViewerTopBar(
+    c: UrcPalette,
+    dark: Boolean,
+    onToggleTheme: () -> Unit,
     stats: SceneStats?,
     status: LinkStatus,
     stale: Boolean,
@@ -483,24 +496,25 @@ private fun ViewerTopBar(
             Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
+                .background(c.surface2)
+                .border(1.dp, c.line, CircleShape)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Text("‹", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("‹", color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
                 "M20_Piper",
-                color = Color.White,
+                color = c.ink,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.2.sp,
             )
             Text(
                 "DeepRoboticsLab · URDF 实机模型",
-                color = Color.White.copy(alpha = 0.48f),
+                color = c.muted,
                 fontSize = 8.sp,
             )
         }
@@ -508,28 +522,34 @@ private fun ViewerTopBar(
         when (status) {
             LinkStatus.Connected -> {
                 when {
-                    invalid -> ViewerPill("● INVALID", Color(0x33FF6B6B), Color(0xFFFF9A92))
-                    stale -> ViewerPill("● STALE", Color(0x33FFA53D), Color(0xFFFFC078))
-                    else -> ViewerPill("● LIVE 只读", Color(0x3325B36B), Color(0xFF7BE0A6))
+                    invalid -> ViewerPill("● INVALID", c.redBg, c.red)
+                    stale -> ViewerPill("● STALE", c.amberBg, c.amber)
+                    else -> ViewerPill("● LIVE 只读", c.greenBg, c.greenInk)
                 }
                 Spacer(Modifier.width(6.dp))
-                ClickablePill("断开") { onDisconnect() }
+                ClickablePill("断开", c) { onDisconnect() }
             }
-            LinkStatus.Connecting -> ViewerPill("连接中…", Color(0x33FFA53D), Color(0xFFFFC078))
+            LinkStatus.Connecting -> ViewerPill("连接中…", c.amberBg, c.amber)
             LinkStatus.Error -> {
-                ViewerPill("链路错误", Color(0x33FF6B6B), Color(0xFFFF9A92))
+                ViewerPill("链路错误", c.redBg, c.red)
                 Spacer(Modifier.width(6.dp))
-                ClickablePill("重连") { onConnect() }
+                ClickablePill("重连", c) { onConnect() }
             }
-            LinkStatus.Idle -> ClickablePill("连接 mock") { onConnect() }
+            LinkStatus.Idle -> ClickablePill("连接 mock", c) { onConnect() }
         }
         Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(c.surface2)
+                .border(1.dp, c.line, RoundedCornerShape(9.dp)).clickable { onToggleTheme() },
+            contentAlignment = Alignment.Center,
+        ) { Text(if (dark) "☀" else "☾", color = c.muted, fontSize = 15.sp) }
         if (stats != null) {
-            ViewerPill("${stats.linkCount} links", Color(0x1AFFFFFF), Color.White.copy(alpha = 0.72f))
+            ViewerPill("${stats.linkCount} links", c.surface2, c.muted)
             Spacer(Modifier.width(6.dp))
-            ViewerPill("${stats.movableJointCount} DOF", Color(0x1AFFFFFF), Color.White.copy(alpha = 0.72f))
+            ViewerPill("${stats.movableJointCount} DOF", c.surface2, c.muted)
             Spacer(Modifier.width(6.dp))
-            ViewerPill("${fmtCount(stats.triangleCount)} 面", Color(0x1AFFFFFF), Color.White.copy(alpha = 0.72f))
+            ViewerPill("${fmtCount(stats.triangleCount)} 面", c.surface2, c.muted)
         }
     }
 }
@@ -547,15 +567,16 @@ private fun ViewerPill(text: String, bg: Color, fg: Color) {
 }
 
 @Composable
-private fun ClickablePill(text: String, onClick: () -> Unit) {
+private fun ClickablePill(text: String, c: UrcPalette, onClick: () -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0x26FFFFFF))
+            .background(c.surface2)
+            .border(1.dp, c.line, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 5.dp),
     ) {
-        Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = c.ink, fontSize = 8.sp, fontWeight = FontWeight.Bold)
     }
 }
 

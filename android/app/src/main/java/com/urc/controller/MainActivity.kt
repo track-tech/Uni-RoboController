@@ -6,6 +6,11 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -13,6 +18,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.urc.controller.input.GamepadState
 import com.urc.controller.ui.AppScreen
 import com.urc.controller.ui.UrcApp
+import com.urc.controller.ui.LocalDarkTheme
+import com.urc.controller.ui.LocalToggleTheme
 import com.urc.controller.ui.UrcTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,9 +45,19 @@ class MainActivity : ComponentActivity() {
         val linkHost = intent?.getStringExtra("host")
         val linkPort = intent?.getIntExtra("port", 0) ?: 0
         val linkSecret = intent?.getStringExtra("secret")
+        val prefs = getSharedPreferences("urc_ui", MODE_PRIVATE)
         setContent {
-            UrcTheme {
-                UrcApp(gamepad, initialScreen, linkHost, linkPort, linkSecret)
+            var dark by rememberSaveable { mutableStateOf(prefs.getBoolean("dark", false)) }
+            UrcTheme(darkTheme = dark) {
+                CompositionLocalProvider(
+                    LocalDarkTheme provides dark,
+                    LocalToggleTheme provides {
+                        dark = !dark
+                        prefs.edit().putBoolean("dark", dark).apply()
+                    },
+                ) {
+                    UrcApp(gamepad, initialScreen, linkHost, linkPort, linkSecret)
+                }
             }
         }
     }

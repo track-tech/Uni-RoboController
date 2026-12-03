@@ -5,6 +5,7 @@ import com.urc.protocol.ErrorMsg
 import com.urc.protocol.EventMsg
 import com.urc.protocol.ModelState
 import com.urc.protocol.Telemetry
+import com.urc.protocol.Urc
 import com.urc.protocol.UrcClient
 import com.urc.protocol.UrcException
 import kotlinx.coroutines.CoroutineScope
@@ -73,7 +74,13 @@ object RobotLink {
     @Volatile
     private var generation = 0
 
-    fun connect(host: String, port: Int, secret: ByteArray) {
+    fun connect(host: String, port: Int, secret: ByteArray) = connectInternal(host, port, secret, viewer = true)
+
+    /** 驾驶控制：claim 控制席（不自动 arm）。 */
+    fun connectController(host: String, port: Int, secret: ByteArray) =
+        connectInternal(host, port, secret, viewer = false)
+
+    private fun connectInternal(host: String, port: Int, secret: ByteArray, viewer: Boolean) {
         disconnect()
         val current = ++generation
         _status.value = LinkStatus.Connecting
@@ -122,7 +129,7 @@ object RobotLink {
                         _status.value = LinkStatus.Error
                         _error.value = reason
                     }
-                }, viewer = true)
+                }, viewer = viewer)
                 if (current == generation && _status.value != LinkStatus.Error) {
                     _status.value = LinkStatus.Connected
                 }
@@ -139,6 +146,39 @@ object RobotLink {
                 }
                 client.close()
             }
+        }
+    }
+
+    /** 发送归一化控制量；仅在 Connected 时有效。 */
+    fun sendControl(axes: FloatArray) {
+        val client = client ?: return
+        if (_status.value != LinkStatus.Connected) return
+        val raw = IntArray(axes.size) { i -> (axes[i].coerceIn(-1f, 1f) * 32767f).toInt() }
+        try {
+            client.sendControl(mode = 0, axes = raw)
+        } catch (t: Throwable) {
+            _error.value = t.message ?: t.toString()
+        }
+    }
+
+    fun arm() = session(Urc.ACT_ARM)
+    fun releaseEstop() = session(Urc.ACT_RELEASE_ESTOP)
+
+    fun estop() {
+        val client = client ?: return
+        try {
+            client.sendEstop(1)
+        } catch (t: Throwable) {
+            _error.value = t.message ?: t.toString()
+        }
+    }
+
+    private fun session(action: Int) {
+        val client = client ?: return
+        try {
+            client.sendSession(action)
+        } catch (t: Throwable) {
+            _error.value = t.message ?: t.toString()
         }
     }
 
