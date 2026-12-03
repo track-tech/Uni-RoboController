@@ -52,6 +52,6 @@
 - reference-agent 跳过 mock-only 故障注入；会话超时 P0 用例改为等待服务端统计。
 - 已知限制：静态 `--model-token` 仍为共享 token；GLB 现有导出是静态烘焙。
 
-远端 CI：run 46819997910 全部 job 通过。
+远端 CI：run 47146979123 全部 job 通过。
 
 完整阶段记录：[2026-12-01-stage-log.md](docs/reports/2026-12-01-stage-log.md)。
