@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><style>* { margin:0; padding:0; box-sizing:border-box; }
+:root{
+  --sans: -apple-system, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+}
+body{ font-family:var(--sans); width:1920px; height:880px; overflow:hidden; }
+
+.dark{
+  --bg:#0B0E13; --surface:#12161D; --surface2:#171C25; --line:#232B38; --line2:#2C3644;
+  --ink:#E9EDF4; --muted:#8A94A6; --faint:#5A6577;
+  --accent:#FF5A1F; --accent-ink:#FF7A45;
+  --green:#25B36B; --green-ink:#3FD68A; --green-bg:rgba(37,179,107,.14);
+  --amber:#FFA53D; --amber-bg:rgba(255,165,61,.14);
+  --red:#FF5A4D; --red-bg:rgba(255,90,77,.16);
+  --mono-ink:#C7D2E2; --grid:rgba(120,140,170,.10); --viewport:#0A0D12;
+  --hero1:#141A24; --hero2:#0C1017;
+  --shadow:0 8px 30px rgba(0,0,0,.45);
+  --chip-bg:rgba(18,22,29,.72); --chip-ink:#C7D2E2; --chip-line:rgba(255,255,255,.08);
+}
+.light{
+  --bg:#F2F1ED; --surface:#FBFAF7; --surface2:#FFFFFF; --line:#E4E2DC; --line2:#D8D5CC;
+  --ink:#16150F; --muted:#8C8B86; --faint:#A9A79F;
+  --accent:#FF5A1F; --accent-ink:#E44E17;
+  --green:#1C9A5B; --green-ink:#1C7B4B; --green-bg:#E7F5EC;
+  --amber:#B46A14; --amber-bg:#FFF1E2;
+  --red:#D63A2C; --red-bg:#FCE9E6;
+  --mono-ink:#2E2D2A; --grid:rgba(60,60,50,.08); --viewport:#EDECE7;
+  --hero1:#F8F7F3; --hero2:#ECEAE3;
+  --shadow:0 6px 22px rgba(40,35,20,.10);
+  --chip-bg:rgba(255,255,255,.78); --chip-ink:#2E2D2A; --chip-line:var(--line);
+}
+
+.app{ position:absolute; inset:0; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; }
+
+/* shared atoms */
+.pill{ display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:14px;
+  font-size:11px;font-weight:600;background:var(--surface2);color:var(--muted);border:1px solid var(--line);white-space:nowrap; }
+.pill.green{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; }
+.pill.amber{ background:var(--amber-bg); color:var(--amber); border-color:transparent; }
+.pill.mono{ font-family:var(--mono); }
+.pill.dark-solid{ background:var(--ink); color:var(--bg); border-color:transparent; }
+.live-dot{ width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green); }
+.dot-grey{ width:7px;height:7px;border-radius:50%;background:var(--faint); }
+.icon-btn{ width:34px;height:34px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--muted);flex:none; }
+.back{ width:34px;height:34px;border-radius:50%;background:var(--surface2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--ink);flex:none; }
+.tabs{ display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px; }
+.tab{ padding:5px 18px;border-radius:6px;font-size:12px;font-weight:600;color:var(--muted); }
+.tab.active{ background:var(--accent); color:#fff; }
+.spacer{ flex:1; }
+.card{ background:var(--surface); border:1px solid var(--line); border-radius:13px; padding:12px 14px; }
+.card-h{ display:flex;align-items:center;justify-content:space-between;margin-bottom:10px; }
+.card-t{ font-size:12px;font-weight:700;letter-spacing:.3px; }
+.card-tag{ font-size:9.5px;color:var(--faint);font-family:var(--mono); }
+
+/* top bar (drive/model) */
+.topbar{ height:60px; display:flex; align-items:center; gap:14px; padding:0 18px;
+  background:var(--surface); border-bottom:1px solid var(--line); }
+.robot-name{ font-size:17px; font-weight:800; letter-spacing:.2px; }
+.robot-sub{ font-size:10px; color:var(--muted); font-weight:500; }
+.estop{ height:40px;padding:0 22px;border-radius:10px;background:var(--red);color:#fff;
+  display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;letter-spacing:1px;
+  box-shadow:0 4px 16px var(--red-bg); border:1px solid rgba(255,255,255,.12); }
+.estop .sq{ width:13px;height:13px;background:#fff;border-radius:2px; }
+
+/* viewport */
+.viewport{ position:relative; border-radius:16px; overflow:hidden;
+  background:var(--viewport); border:1px solid var(--line); box-shadow:var(--shadow); }
+.vp-chip{ height:26px;padding:0 11px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:600;background:var(--chip-bg);color:var(--chip-ink);border:1px solid var(--chip-line);
+  backdrop-filter:blur(6px); font-family:var(--mono); white-space:nowrap; }
+.vp-chip.live{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; font-family:var(--sans); }
+.vp-overlay-tl{ position:absolute; top:14px; left:14px; display:flex; gap:8px; }
+.vp-overlay-tr{ position:absolute; top:14px; right:14px; display:flex; gap:8px; }
+.vp-foot{ position:absolute; left:14px; right:14px; bottom:12px; display:flex; justify-content:space-between;align-items:flex-end; }
+.vp-meta{ font-family:var(--mono); font-size:10.5px; color:var(--muted); line-height:1.7;
+  background:var(--chip-bg);padding:8px 12px;border-radius:9px;border:1px solid var(--chip-line); }
+.vp-hint{ font-size:10px; color:var(--faint); }
+
+/* telemetry four-grid */
+.telemetry{ display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+.metric{ text-align:center; }
+.metric .v{ font-family:var(--mono);font-size:19px;font-weight:700;color:var(--mono-ink); }
+.metric .v.good{ color:var(--green-ink); }
+.metric .v.warn{ color:var(--amber); }
+.metric .k{ font-size:9.5px;color:var(--muted);margin-top:2px; }
+
+/* joints */
+.joints{ display:flex;flex-direction:column;gap:7px; }
+.joint{ display:flex;align-items:center;gap:9px;font-size:11px; }
+.joint .jn{ width:74px;color:var(--muted);font-family:var(--mono);font-size:10px; }
+.joint .bar{ flex:1;height:5px;border-radius:3px;background:var(--surface2);position:relative;overflow:hidden; }
+.joint .bar i{ position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;opacity:.85; }
+.joint .jv{ width:58px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--mono-ink); }
+
+/* safety */
+.safety{ display:flex;gap:8px; }
+.safe-chip{ flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:11px;font-weight:700;
+  background:var(--surface2);color:var(--muted);border:1px solid var(--line); }
+.safe-chip.armed,.safe-chip.wd{ background:var(--green-bg);color:var(--green-ink);border-color:transparent; }
+
+/* bottom gamepad bar */
+.bottombar{ height:74px;display:flex;align-items:center;gap:16px;padding:0 16px;
+  background:var(--surface);border-top:1px solid var(--line); }
+.map-group{ display:flex;align-items:center;gap:9px; }
+.map-label{ font-size:10px;color:var(--faint);width:52px;line-height:1.4; }
+.stick{ width:40px;height:40px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+  position:relative;display:flex;align-items:center;justify-content:center; }
+.stick .dot{ width:15px;height:15px;border-radius:50%;background:var(--accent);position:absolute; }
+.axes{ font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.5; }
+.trigger{ width:34px;height:40px;border-radius:7px;background:var(--surface2);border:1px solid var(--line2);
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:9px;color:var(--muted);
+  font-family:var(--mono);position:relative;overflow:hidden; }
+.trigger i{ position:absolute;left:0;right:0;bottom:0;background:var(--accent);opacity:.7; }
+.btn-cluster{ display:grid;grid-template-columns:repeat(2,22px);gap:5px; }
+.gbtn{ width:22px;height:22px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+  display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);font-weight:700; }
+.gbtn.on{ background:var(--accent);color:#fff;border-color:transparent; }
+.mode-tag{ margin-left:auto;display:flex;gap:8px;align-items:center; }
+.mode-pill{ height:30px;padding:0 14px;border-radius:8px;display:inline-flex;align-items:center;gap:7px;
+  font-size:11.5px;font-weight:700;background:var(--green-bg);color:var(--green-ink); }
+
+/* stat grid (model/viewer) */
+.statgrid{ display:grid;grid-template-columns:repeat(5,1fr);gap:8px; }
+.statgrid .s .v{ font-family:var(--mono);font-size:20px;font-weight:700;color:var(--mono-ink); }
+.statgrid .s .k{ font-size:9px;color:var(--muted);margin-top:2px;letter-spacing:.5px; }
+.kv{ display:flex;justify-content:space-between;font-size:11px;padding:5px 0;border-bottom:1px solid var(--line); }
+.kv:last-child{ border-bottom:none; }
+.kv .k{ color:var(--muted); }
+.kv .v{ font-family:var(--mono);color:var(--mono-ink); }
+.warnbar{ display:flex;align-items:center;gap:8px;background:var(--amber-bg);color:var(--amber);
+  border-radius:9px;padding:9px 12px;font-size:11px;font-weight:600; }
+</style></head><body><div class="app dark"><div class="topbar">
+      <div class="back">‹</div>
+      <div><div class="robot-name">M20_Piper</div><div class="robot-sub">DeepRoboticsLab · 四足 + 机械臂</div></div>
+      <div class="live-dot"></div><div class="pill green">LIVE 已连接</div>
+      <div class="pill">◉ URDF 同步</div>
+      <div class="tabs"><div class="tab active">驾驶控制</div><div class="tab">模型查看</div></div>
+      <div class="spacer"></div>
+      <div class="pill mono">◷ 12 ms</div><div class="pill mono">30 Hz</div>
+      <div class="icon-btn">☀</div><div class="estop"><span class="sq"></span>急停</div>
+    </div><div class="main" style="flex:1;display:flex;gap:12px;padding:12px 14px;min-height:0"><div style="flex:1.42;display:flex"><div class="viewport" style="flex:1"><svg width="100%" height="100%" viewBox="0 0 1080 700" preserveAspectRatio="xMidYMid meet"><g stroke="var(--grid)" stroke-width="1"><line x1="540" y1="-0" x2="-423" y2="470"/><line x1="540" y1="-0" x2="1503" y2="470"/><line x1="600" y1="29" x2="-363" y2="499"/><line x1="480" y1="29" x2="1443" y2="499"/><line x1="660" y1="58" x2="-303" y2="529"/><line x1="420" y1="58" x2="1383" y2="529"/><line x1="721" y1="88" x2="-243" y2="558"/><line x1="359" y1="88" x2="1323" y2="558"/><line x1="781" y1="117" x2="-182" y2="588"/><line x1="299" y1="117" x2="1262" y2="588"/><line x1="841" y1="147" x2="-122" y2="617"/><line x1="239" y1="147" x2="1202" y2="617"/><line x1="901" y1="176" x2="-62" y2="646"/><line x1="179" y1="176" x2="1142" y2="646"/><line x1="961" y1="205" x2="-2" y2="676"/><line x1="119" y1="205" x2="1082" y2="676"/><line x1="1022" y1="235" x2="58" y2="705"/><line x1="58" y1="235" x2="1022" y2="705"/><line x1="1082" y1="264" x2="119" y2="735"/><line x1="-2" y1="264" x2="961" y2="735"/><line x1="1142" y1="294" x2="179" y2="764"/><line x1="-62" y1="294" x2="901" y2="764"/><line x1="1202" y1="323" x2="239" y2="793"/><line x1="-122" y1="323" x2="841" y2="793"/><line x1="1262" y1="352" x2="299" y2="823"/><line x1="-182" y1="352" x2="781" y2="823"/><line x1="1323" y1="382" x2="359" y2="852"/><line x1="-243" y1="382" x2="721" y2="852"/><line x1="1383" y1="411" x2="420" y2="882"/><line x1="-303" y1="411" x2="660" y2="882"/><line x1="1443" y1="441" x2="480" y2="911"/><line x1="-363" y1="441" x2="600" y2="911"/><line x1="1503" y1="470" x2="540" y2="940"/><line x1="-423" y1="470" x2="540" y2="940"/></g><ellipse cx="540" cy="510.0" rx="200.0" ry="70.0" fill="var(--accent)" opacity="0.06"/><line x1="488" y1="219" x2="488" y2="280" stroke="#9AA7BC" stroke-width="16.0" stroke-linecap="round"/><line x1="488" y1="280" x2="490" y2="343" stroke="#9AA7BC" stroke-width="13.0" stroke-linecap="round"/><circle cx="490" cy="343" r="17.0" fill="#3A4354"/><circle cx="490" cy="343" r="17.0" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="488" cy="219" r="12.0" fill="#5E6B82"/><circle cx="488" cy="280" r="10.0" fill="#5E6B82"/><line x1="746" y1="345" x2="785" y2="425" stroke="#9AA7BC" stroke-width="16.0" stroke-linecap="round"/><line x1="785" y1="425" x2="799" y2="495" stroke="#9AA7BC" stroke-width="13.0" stroke-linecap="round"/><circle cx="799" cy="495" r="17.0" fill="#3A4354"/><circle cx="799" cy="495" r="17.0" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="746" cy="345" r="12.0" fill="#5E6B82"/><circle cx="785" cy="425" r="10.0" fill="#5E6B82"/><line x1="334" y1="295" x2="295" y2="375" stroke="#9AA7BC" stroke-width="16.0" stroke-linecap="round"/><line x1="295" y1="375" x2="281" y2="445" stroke="#9AA7BC" stroke-width="13.0" stroke-linecap="round"/><circle cx="281" cy="445" r="17.0" fill="#3A4354"/><circle cx="281" cy="445" r="17.0" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="334" cy="295" r="12.0" fill="#5E6B82"/><circle cx="295" cy="375" r="10.0" fill="#5E6B82"/><line x1="592" y1="421" x2="592" y2="520" stroke="#9AA7BC" stroke-width="16.0" stroke-linecap="round"/><line x1="592" y1="520" x2="590" y2="597" stroke="#9AA7BC" stroke-width="13.0" stroke-linecap="round"/><circle cx="590" cy="597" r="17.0" fill="#3A4354"/><circle cx="590" cy="597" r="17.0" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="592" cy="421" r="12.0" fill="#5E6B82"/><circle cx="592" cy="520" r="10.0" fill="#5E6B82"/><polygon points="467,130 776,281 613,360 304,209" fill="#7C8AA0" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="304,294 613,446 613,360 304,209" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="776,366 613,446 613,360 776,281" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="488,155 695,256 592,307 385,206" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="385,220 592,321 592,307 385,206" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="695,270 592,321 592,307 695,256" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="540,157 609,191 540,225 471,191" fill="#7C8AA0" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="471,231 540,265 540,225 471,191" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="609,231 540,265 540,225 609,191" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><line x1="540" y1="191" x2="600" y2="91" stroke="#8FB4E8" stroke-width="26.0" stroke-linecap="round"/><line x1="600" y1="91" x2="721" y2="111" stroke="#8FB4E8" stroke-width="20.0" stroke-linecap="round"/><line x1="721" y1="111" x2="820" y2="116" stroke="#8FB4E8" stroke-width="15.0" stroke-linecap="round"/><circle cx="540" cy="191" r="13.0" fill="#5E6B82"/><circle cx="540" cy="191" r="13.0" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="600" cy="91" r="13.0" fill="#5E6B82"/><circle cx="600" cy="91" r="13.0" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="721" cy="111" r="13.0" fill="#5E6B82"/><circle cx="721" cy="111" r="13.0" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="820" cy="116" r="15.0" fill="#E8A64C"/><line x1="820" y1="116" x2="846" y2="108" stroke="#E8A64C" stroke-width="6.0" stroke-linecap="round"/><line x1="820" y1="116" x2="842" y2="128" stroke="#E8A64C" stroke-width="6.0" stroke-linecap="round"/><line x1="494" y1="187" x2="752" y2="313" stroke="var(--accent)" stroke-width="3" opacity="0.8"/></svg>
+      <div class="vp-overlay-tl"><div class="vp-chip live">● LIVE 遥测</div><div class="vp-chip">m20-piper</div></div>
+      <div class="vp-overlay-tr"><div class="vp-chip">27 links</div><div class="vp-chip">24 DOF</div><div class="vp-chip">422,384 面</div></div>
+      <div class="vp-foot"><div class="vp-meta">MODEL #524 · 24 关节 · 4 ms<br>root odom → base_link · yaw 0.00 rad</div><div class="vp-hint">拖动旋转 · 双指缩放</div></div>
+    </div></div><div class="side">
+      <div class="card"><div class="card-h"><div class="card-t">遥测</div><div class="card-tag">TELEM</div></div>
+        <div class="telemetry">
+          <div class="metric"><div class="v good">88%</div><div class="k">电量</div></div>
+          <div class="metric"><div class="v">ARMED</div><div class="k">状态机</div></div>
+          <div class="metric"><div class="v good">4<span style="font-size:11px">ms</span></div><div class="k">控制延迟</div></div>
+          <div class="metric"><div class="v">25.6<span style="font-size:11px">V</span></div><div class="k">电压</div></div>
+        </div></div>
+      <div class="card" style="flex:1"><div class="card-h"><div class="card-t">关节角度</div><div class="card-tag">24 DOF · rad</div></div>
+        <div class="joints"><div class="joint"><div class="jn">fl_hipx</div><div class="bar"><i style="left:35%;width:6%"></i></div><div class="jv">+0.32</div></div><div class="joint"><div class="jn">fl_hipy</div><div class="bar"><i style="left:19%;width:15%"></i></div><div class="jv">-0.85</div></div><div class="joint"><div class="jn">fl_knee</div><div class="bar"><i style="left:41%;width:26%"></i></div><div class="jv">+1.42</div></div><div class="joint"><div class="jn">fr_hipx</div><div class="bar"><i style="left:34%;width:5%"></i></div><div class="jv">+0.30</div></div><div class="joint"><div class="jn">fr_hipy</div><div class="bar"><i style="left:18%;width:16%"></i></div><div class="jv">-0.88</div></div><div class="joint"><div class="jn">fr_knee</div><div class="bar"><i style="left:42%;width:26%"></i></div><div class="jv">+1.45</div></div><div class="joint"><div class="jn">joint1</div><div class="bar"><i style="left:26%;width:1%"></i></div><div class="jv">+0.05</div></div><div class="joint"><div class="jn">joint2</div><div class="bar"><i style="left:15%;width:8%"></i></div><div class="jv">-0.42</div></div><div class="joint"><div class="jn">joint3</div><div class="bar"><i style="left:33%;width:16%"></i></div><div class="jv">+0.91</div></div><div class="joint"><div class="jn">joint4</div><div class="bar"><i style="left:24%;width:3%"></i></div><div class="jv">+0.18</div></div><div class="joint"><div class="jn">joint5</div><div class="bar"><i style="left:17%;width:12%"></i></div><div class="jv">-0.66</div></div><div class="joint"><div class="jn">joint6</div><div class="bar"><i style="left:25%;width:0%"></i></div><div class="jv">+0.00</div></div></div></div>
+      <div class="card"><div class="card-h"><div class="card-t">安全状态</div><div class="card-tag">SAFETY</div></div>
+        <div class="safety"><div class="safe-chip armed">✓ 已 ARM</div><div class="safe-chip">急停未触发</div><div class="safe-chip wd">✓ 看门狗正常</div></div></div>
+    </div></div><div class="bottombar">
+      <div class="map-group"><div class="map-label">左摇杆<br>移动</div><div class="stick"><div class="dot" style="left:20px;top:9px"></div></div><div class="axes">x +0.62<br>y -0.18</div></div>
+      <div class="map-group"><div class="map-label">右摇杆<br>转向</div><div class="stick"><div class="dot" style="left:6px;top:16px"></div></div><div class="axes">x -0.34<br>y +0.05</div></div>
+      <div class="map-group"><div class="map-label">扳机<br>速度</div><div class="trigger"><i style="height:62%"></i>LT</div><div class="trigger"><i style="height:20%"></i>RT</div></div>
+      <div class="map-group"><div class="map-label">按键<br>功能</div><div class="btn-cluster"><div class="gbtn on">A</div><div class="gbtn">B</div><div class="gbtn">X</div><div class="gbtn on">Y</div></div></div>
+      <div class="mode-tag"><div class="mode-pill">● 速度模式 · velocity</div><div class="pill mono">CTRL 50 Hz</div></div>
+    </div></div></body></html>

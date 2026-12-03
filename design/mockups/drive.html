@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  :root{
+    --sans: -apple-system, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  }
+  body{ font-family:var(--sans); width:1920px; height:880px; overflow:hidden; }
+
+  /* ============ THEME TOKENS ============ */
+  .dark{
+    --bg:#0B0E13; --surface:#12161D; --surface2:#171C25; --line:#232B38; --line2:#2C3644;
+    --ink:#E9EDF4; --muted:#8A94A6; --faint:#5A6577;
+    --accent:#FF5A1F; --accent-ink:#FF7A45;
+    --green:#25B36B; --green-ink:#3FD68A; --green-bg:rgba(37,179,107,.14);
+    --amber:#FFA53D; --amber-bg:rgba(255,165,61,.14);
+    --red:#FF5A4D; --red-bg:rgba(255,90,77,.16);
+    --mono-ink:#C7D2E2; --grid:rgba(120,140,170,.10); --viewport:#0A0D12;
+    --shadow:0 8px 30px rgba(0,0,0,.45);
+  }
+  .light{
+    --bg:#F2F1ED; --surface:#FBFAF7; --surface2:#FFFFFF; --line:#E4E2DC; --line2:#D8D5CC;
+    --ink:#16150F; --muted:#8C8B86; --faint:#A9A79F;
+    --accent:#FF5A1F; --accent-ink:#E44E17;
+    --green:#1C9A5B; --green-ink:#1C7B4B; --green-bg:#E7F5EC;
+    --amber:#B46A14; --amber-bg:#FFF1E2;
+    --red:#D63A2C; --red-bg:#FCE9E6;
+    --mono-ink:#2E2D2A; --grid:rgba(60,60,50,.08); --viewport:#EDECE7;
+    --shadow:0 6px 22px rgba(40,35,20,.10);
+  }
+
+  .app{ position:absolute; inset:0; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; }
+
+  /* ============ TOP BAR ============ */
+  .topbar{ height:60px; display:flex; align-items:center; gap:14px; padding:0 18px;
+    background:var(--surface); border-bottom:1px solid var(--line); }
+  .back{ width:34px;height:34px;border-radius:50%;background:var(--surface2);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--ink); }
+  .robot-name{ font-size:17px; font-weight:800; letter-spacing:.2px; }
+  .robot-sub{ font-size:10px; color:var(--muted); font-weight:500; }
+  .live-dot{ width:7px;height:7px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 8px var(--green); }
+  .pill{ display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:14px;
+    font-size:11px;font-weight:600;background:var(--surface2);color:var(--muted);border:1px solid var(--line); }
+  .pill.green{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; }
+  .pill.mono{ font-family:var(--mono); }
+  .tabs{ display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px; }
+  .tab{ padding:5px 18px;border-radius:6px;font-size:12px;font-weight:600;color:var(--muted); }
+  .tab.active{ background:var(--accent); color:#fff; }
+  .spacer{ flex:1; }
+  .icon-btn{ width:34px;height:34px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--muted); }
+  .estop{ height:40px;padding:0 22px;border-radius:10px;background:var(--red);color:#fff;
+    display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;letter-spacing:1px;
+    box-shadow:0 4px 16px var(--red-bg); border:1px solid rgba(255,255,255,.12); }
+  .estop .sq{ width:13px;height:13px;background:#fff;border-radius:2px; }
+
+  /* ============ MAIN ============ */
+  .main{ flex:1; display:flex; gap:12px; padding:12px 14px; min-height:0; }
+  .viewport{ position:relative; flex:1.42; border-radius:16px; overflow:hidden;
+    background:var(--viewport); border:1px solid var(--line); box-shadow:var(--shadow); }
+  .vp-overlay-tl{ position:absolute; top:14px; left:14px; display:flex; gap:8px; }
+  .vp-overlay-tr{ position:absolute; top:14px; right:14px; display:flex; gap:8px; }
+  .vp-chip{ height:26px;padding:0 11px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;
+    font-size:11px;font-weight:600;background:rgba(18,22,29,.72);color:#C7D2E2;border:1px solid rgba(255,255,255,.08);
+    backdrop-filter:blur(6px); font-family:var(--mono); }
+  .light .vp-chip{ background:rgba(255,255,255,.78); color:#2E2D2A; border-color:var(--line); }
+  .vp-chip.live{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; font-family:var(--sans); }
+  .vp-foot{ position:absolute; left:14px; right:14px; bottom:12px; display:flex; justify-content:space-between;align-items:flex-end; }
+  .vp-meta{ font-family:var(--mono); font-size:10.5px; color:var(--muted); line-height:1.7;
+    background:rgba(18,22,29,.6);padding:8px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.06); }
+  .light .vp-meta{ background:rgba(255,255,255,.72); }
+  .vp-hint{ font-size:10px; color:var(--faint); }
+
+  /* ============ SIDE COLUMN ============ */
+  .side{ flex:.92; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:13px; padding:12px 14px; }
+  .card-h{ display:flex;align-items:center;justify-content:space-between;margin-bottom:10px; }
+  .card-t{ font-size:12px;font-weight:700;letter-spacing:.3px; }
+  .card-tag{ font-size:9.5px;color:var(--faint);font-family:var(--mono); }
+
+  .telemetry{ display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+  .metric{ text-align:center; }
+  .metric .v{ font-family:var(--mono);font-size:19px;font-weight:700;color:var(--mono-ink); }
+  .metric .v.good{ color:var(--green-ink); }
+  .metric .v.warn{ color:var(--amber); }
+  .metric .k{ font-size:9.5px;color:var(--muted);margin-top:2px; }
+
+  .joints{ display:flex;flex-direction:column;gap:7px; }
+  .joint{ display:flex;align-items:center;gap:9px;font-size:11px; }
+  .joint .jn{ width:74px;color:var(--muted);font-family:var(--mono);font-size:10px; }
+  .joint .bar{ flex:1;height:5px;border-radius:3px;background:var(--surface2);position:relative;overflow:hidden; }
+  .joint .bar i{ position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;opacity:.85; }
+  .joint .jv{ width:58px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--mono-ink); }
+
+  .safety{ display:flex;gap:8px; }
+  .safe-chip{ flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:11px;font-weight:700;
+    background:var(--surface2);color:var(--muted);border:1px solid var(--line); }
+  .safe-chip.armed{ background:var(--green-bg);color:var(--green-ink);border-color:transparent; }
+  .safe-chip.estop{ background:var(--surface2);color:var(--muted); }
+  .safe-chip.wd{ background:var(--green-bg);color:var(--green-ink);border-color:transparent; }
+
+  /* ============ BOTTOM BAR ============ */
+  .bottombar{ height:74px;display:flex;align-items:center;gap:16px;padding:0 16px;
+    background:var(--surface);border-top:1px solid var(--line); }
+  .map-group{ display:flex;align-items:center;gap:9px; }
+  .map-label{ font-size:10px;color:var(--faint);width:52px; }
+  .stick{ width:40px;height:40px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+    position:relative;display:flex;align-items:center;justify-content:center; }
+  .stick .dot{ width:15px;height:15px;border-radius:50%;background:var(--accent);position:absolute; }
+  .axes{ font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.5; }
+  .trigger{ width:34px;height:40px;border-radius:7px;background:var(--surface2);border:1px solid var(--line2);
+    display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:9px;color:var(--muted);
+    font-family:var(--mono);position:relative;overflow:hidden; }
+  .trigger i{ position:absolute;left:0;right:0;bottom:0;background:var(--accent);opacity:.7; }
+  .btn-cluster{ display:grid;grid-template-columns:repeat(2,22px);gap:5px; }
+  .gbtn{ width:22px;height:22px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+    display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);font-weight:700; }
+  .gbtn.on{ background:var(--accent);color:#fff;border-color:transparent; }
+  .mode-tag{ margin-left:auto;display:flex;gap:8px;align-items:center; }
+  .mode-pill{ height:30px;padding:0 14px;border-radius:8px;display:inline-flex;align-items:center;gap:7px;
+    font-size:11.5px;font-weight:700;background:var(--green-bg);color:var(--green-ink); }
+</style>
+</head>
+<body>
+<div class="app THEME_CLASS">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="back">‹</div>
+    <div>
+      <div class="robot-name">M20_Piper</div>
+      <div class="robot-sub">DeepRoboticsLab · 四足 + 机械臂</div>
+    </div>
+    <div class="live-dot"></div>
+    <div class="pill green">LIVE 已连接</div>
+    <div class="pill">◉ URDF 同步</div>
+    <div class="tabs">
+      <div class="tab active">驾驶控制</div>
+      <div class="tab">模型查看</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="pill mono">◷ 12 ms</div>
+    <div class="pill mono">30 Hz</div>
+    <div class="icon-btn">THEME_ICON</div>
+    <div class="estop"><span class="sq"></span>急停</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- 3D VIEWPORT -->
+    <div class="viewport">
+      VIEWPORT_SVG
+      <div class="vp-overlay-tl">
+        <div class="vp-chip live">● LIVE 遥测</div>
+        <div class="vp-chip">m20-piper</div>
+      </div>
+      <div class="vp-overlay-tr">
+        <div class="vp-chip">27 links</div>
+        <div class="vp-chip">24 DOF</div>
+        <div class="vp-chip">422,384 面</div>
+      </div>
+      <div class="vp-foot">
+        <div class="vp-meta">
+          MODEL #524 · 24 关节 · 4 ms<br>
+          root odom → base_link · yaw 0.00 rad
+        </div>
+        <div class="vp-hint">拖动旋转 · 双指缩放</div>
+      </div>
+    </div>
+
+    <!-- SIDE -->
+    <div class="side">
+      <div class="card">
+        <div class="card-h"><div class="card-t">遥测</div><div class="card-tag">TELEM</div></div>
+        <div class="telemetry">
+          <div class="metric"><div class="v good">88%</div><div class="k">电量</div></div>
+          <div class="metric"><div class="v">ARMED</div><div class="k">状态机</div></div>
+          <div class="metric"><div class="v good">4<span style="font-size:11px">ms</span></div><div class="k">控制延迟</div></div>
+          <div class="metric"><div class="v">25.6<span style="font-size:11px">V</span></div><div class="k">电压</div></div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1">
+        <div class="card-h"><div class="card-t">关节角度</div><div class="card-tag">24 DOF · rad</div></div>
+        <div class="joints">
+          JOINT_ROWS
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><div class="card-t">安全状态</div><div class="card-tag">SAFETY</div></div>
+        <div class="safety">
+          <div class="safe-chip armed">✓ 已 ARM</div>
+          <div class="safe-chip estop">急停未触发</div>
+          <div class="safe-chip wd">✓ 看门狗正常</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottombar">
+    <div class="map-group">
+      <div class="map-label">左摇杆<br>移动</div>
+      <div class="stick"><div class="dot" style="left:20px;top:9px"></div></div>
+      <div class="axes">x +0.62<br>y -0.18</div>
+    </div>
+    <div class="map-group">
+      <div class="map-label">右摇杆<br>转向</div>
+      <div class="stick"><div class="dot" style="left:6px;top:16px"></div></div>
+      <div class="axes">x -0.34<br>y +0.05</div>
+    </div>
+    <div class="map-group">
+      <div class="map-label">扳机<br>速度</div>
+      <div class="trigger"><i style="height:62%"></i>LT</div>
+      <div class="trigger"><i style="height:20%"></i>RT</div>
+    </div>
+    <div class="map-group">
+      <div class="map-label">按键<br>功能</div>
+      <div class="btn-cluster">
+        <div class="gbtn on">A</div><div class="gbtn">B</div>
+        <div class="gbtn">X</div><div class="gbtn on">Y</div>
+      </div>
+    </div>
+    <div class="mode-tag">
+      <div class="mode-pill">● 速度模式 · velocity</div>
+      <div class="pill mono">CTRL 50 Hz</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -6,6 +6,8 @@
 
 ### Added
 
+- UI v2：连接/驾驶/模型/3D 查看四页统一明暗双主题；真实 controller 链路、触控/手柄、ARM/急停；详见 [UI v2 记录](docs/reports/2026-12-03-ui-v2.md)。
+
 - `:core:protocol` Kotlin 协议内核与 UrcClient：HELLO/AUTH/CAPS、TELEM/MODEL/VIDEO、viewer 角色、多 viewer、PING、fail-closed。
 - M20_Piper URDF+STL viewer：27 links / 26 joints / 24 DOF / 422,384 面；MODEL_STATE 实时同步、根位姿、STALE/INVALID。
 - 模型包 `urdf+stl/v1`：`bundle.json`、bundle hash、capability 绑定。

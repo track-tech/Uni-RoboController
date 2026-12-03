@@ -1,0 +1,188 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><style>* { margin:0; padding:0; box-sizing:border-box; }
+:root{
+  --sans: -apple-system, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", Roboto, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+}
+body{ font-family:var(--sans); width:1920px; height:880px; overflow:hidden; }
+
+.dark{
+  --bg:#0B0E13; --surface:#12161D; --surface2:#171C25; --line:#232B38; --line2:#2C3644;
+  --ink:#E9EDF4; --muted:#8A94A6; --faint:#5A6577;
+  --accent:#FF5A1F; --accent-ink:#FF7A45;
+  --green:#25B36B; --green-ink:#3FD68A; --green-bg:rgba(37,179,107,.14);
+  --amber:#FFA53D; --amber-bg:rgba(255,165,61,.14);
+  --red:#FF5A4D; --red-bg:rgba(255,90,77,.16);
+  --mono-ink:#C7D2E2; --grid:rgba(120,140,170,.10); --viewport:#0A0D12;
+  --hero1:#141A24; --hero2:#0C1017;
+  --shadow:0 8px 30px rgba(0,0,0,.45);
+  --chip-bg:rgba(18,22,29,.72); --chip-ink:#C7D2E2; --chip-line:rgba(255,255,255,.08);
+}
+.light{
+  --bg:#F2F1ED; --surface:#FBFAF7; --surface2:#FFFFFF; --line:#E4E2DC; --line2:#D8D5CC;
+  --ink:#16150F; --muted:#8C8B86; --faint:#A9A79F;
+  --accent:#FF5A1F; --accent-ink:#E44E17;
+  --green:#1C9A5B; --green-ink:#1C7B4B; --green-bg:#E7F5EC;
+  --amber:#B46A14; --amber-bg:#FFF1E2;
+  --red:#D63A2C; --red-bg:#FCE9E6;
+  --mono-ink:#2E2D2A; --grid:rgba(60,60,50,.08); --viewport:#EDECE7;
+  --hero1:#F8F7F3; --hero2:#ECEAE3;
+  --shadow:0 6px 22px rgba(40,35,20,.10);
+  --chip-bg:rgba(255,255,255,.78); --chip-ink:#2E2D2A; --chip-line:var(--line);
+}
+
+.app{ position:absolute; inset:0; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; }
+
+/* shared atoms */
+.pill{ display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:14px;
+  font-size:11px;font-weight:600;background:var(--surface2);color:var(--muted);border:1px solid var(--line);white-space:nowrap; }
+.pill.green{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; }
+.pill.amber{ background:var(--amber-bg); color:var(--amber); border-color:transparent; }
+.pill.mono{ font-family:var(--mono); }
+.pill.dark-solid{ background:var(--ink); color:var(--bg); border-color:transparent; }
+.live-dot{ width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green); }
+.dot-grey{ width:7px;height:7px;border-radius:50%;background:var(--faint); }
+.icon-btn{ width:34px;height:34px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--muted);flex:none; }
+.back{ width:34px;height:34px;border-radius:50%;background:var(--surface2);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--ink);flex:none; }
+.tabs{ display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px; }
+.tab{ padding:5px 18px;border-radius:6px;font-size:12px;font-weight:600;color:var(--muted); }
+.tab.active{ background:var(--accent); color:#fff; }
+.spacer{ flex:1; }
+.card{ background:var(--surface); border:1px solid var(--line); border-radius:13px; padding:12px 14px; }
+.card-h{ display:flex;align-items:center;justify-content:space-between;margin-bottom:10px; }
+.card-t{ font-size:12px;font-weight:700;letter-spacing:.3px; }
+.card-tag{ font-size:9.5px;color:var(--faint);font-family:var(--mono); }
+
+/* top bar (drive/model) */
+.topbar{ height:60px; display:flex; align-items:center; gap:14px; padding:0 18px;
+  background:var(--surface); border-bottom:1px solid var(--line); }
+.robot-name{ font-size:17px; font-weight:800; letter-spacing:.2px; }
+.robot-sub{ font-size:10px; color:var(--muted); font-weight:500; }
+.estop{ height:40px;padding:0 22px;border-radius:10px;background:var(--red);color:#fff;
+  display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;letter-spacing:1px;
+  box-shadow:0 4px 16px var(--red-bg); border:1px solid rgba(255,255,255,.12); }
+.estop .sq{ width:13px;height:13px;background:#fff;border-radius:2px; }
+
+/* viewport */
+.viewport{ position:relative; border-radius:16px; overflow:hidden;
+  background:var(--viewport); border:1px solid var(--line); box-shadow:var(--shadow); }
+.vp-chip{ height:26px;padding:0 11px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:600;background:var(--chip-bg);color:var(--chip-ink);border:1px solid var(--chip-line);
+  backdrop-filter:blur(6px); font-family:var(--mono); white-space:nowrap; }
+.vp-chip.live{ background:var(--green-bg); color:var(--green-ink); border-color:transparent; font-family:var(--sans); }
+.vp-overlay-tl{ position:absolute; top:14px; left:14px; display:flex; gap:8px; }
+.vp-overlay-tr{ position:absolute; top:14px; right:14px; display:flex; gap:8px; }
+.vp-foot{ position:absolute; left:14px; right:14px; bottom:12px; display:flex; justify-content:space-between;align-items:flex-end; }
+.vp-meta{ font-family:var(--mono); font-size:10.5px; color:var(--muted); line-height:1.7;
+  background:var(--chip-bg);padding:8px 12px;border-radius:9px;border:1px solid var(--chip-line); }
+.vp-hint{ font-size:10px; color:var(--faint); }
+
+/* telemetry four-grid */
+.telemetry{ display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+.metric{ text-align:center; }
+.metric .v{ font-family:var(--mono);font-size:19px;font-weight:700;color:var(--mono-ink); }
+.metric .v.good{ color:var(--green-ink); }
+.metric .v.warn{ color:var(--amber); }
+.metric .k{ font-size:9.5px;color:var(--muted);margin-top:2px; }
+
+/* joints */
+.joints{ display:flex;flex-direction:column;gap:7px; }
+.joint{ display:flex;align-items:center;gap:9px;font-size:11px; }
+.joint .jn{ width:74px;color:var(--muted);font-family:var(--mono);font-size:10px; }
+.joint .bar{ flex:1;height:5px;border-radius:3px;background:var(--surface2);position:relative;overflow:hidden; }
+.joint .bar i{ position:absolute;top:0;bottom:0;background:var(--accent);border-radius:3px;opacity:.85; }
+.joint .jv{ width:58px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--mono-ink); }
+
+/* safety */
+.safety{ display:flex;gap:8px; }
+.safe-chip{ flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:11px;font-weight:700;
+  background:var(--surface2);color:var(--muted);border:1px solid var(--line); }
+.safe-chip.armed,.safe-chip.wd{ background:var(--green-bg);color:var(--green-ink);border-color:transparent; }
+
+/* bottom gamepad bar */
+.bottombar{ height:74px;display:flex;align-items:center;gap:16px;padding:0 16px;
+  background:var(--surface);border-top:1px solid var(--line); }
+.map-group{ display:flex;align-items:center;gap:9px; }
+.map-label{ font-size:10px;color:var(--faint);width:52px;line-height:1.4; }
+.stick{ width:40px;height:40px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+  position:relative;display:flex;align-items:center;justify-content:center; }
+.stick .dot{ width:15px;height:15px;border-radius:50%;background:var(--accent);position:absolute; }
+.axes{ font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.5; }
+.trigger{ width:34px;height:40px;border-radius:7px;background:var(--surface2);border:1px solid var(--line2);
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px;font-size:9px;color:var(--muted);
+  font-family:var(--mono);position:relative;overflow:hidden; }
+.trigger i{ position:absolute;left:0;right:0;bottom:0;background:var(--accent);opacity:.7; }
+.btn-cluster{ display:grid;grid-template-columns:repeat(2,22px);gap:5px; }
+.gbtn{ width:22px;height:22px;border-radius:50%;background:var(--surface2);border:1px solid var(--line2);
+  display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--muted);font-weight:700; }
+.gbtn.on{ background:var(--accent);color:#fff;border-color:transparent; }
+.mode-tag{ margin-left:auto;display:flex;gap:8px;align-items:center; }
+.mode-pill{ height:30px;padding:0 14px;border-radius:8px;display:inline-flex;align-items:center;gap:7px;
+  font-size:11.5px;font-weight:700;background:var(--green-bg);color:var(--green-ink); }
+
+/* stat grid (model/viewer) */
+.statgrid{ display:grid;grid-template-columns:repeat(5,1fr);gap:8px; }
+.statgrid .s .v{ font-family:var(--mono);font-size:20px;font-weight:700;color:var(--mono-ink); }
+.statgrid .s .k{ font-size:9px;color:var(--muted);margin-top:2px;letter-spacing:.5px; }
+.kv{ display:flex;justify-content:space-between;font-size:11px;padding:5px 0;border-bottom:1px solid var(--line); }
+.kv:last-child{ border-bottom:none; }
+.kv .k{ color:var(--muted); }
+.kv .v{ font-family:var(--mono);color:var(--mono-ink); }
+.warnbar{ display:flex;align-items:center;gap:8px;background:var(--amber-bg);color:var(--amber);
+  border-radius:9px;padding:9px 12px;font-size:11px;font-weight:600; }
+</style></head><body><div class="app light"><div style="height:54px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--surface)">
+      <span style="font-size:15px;font-weight:800;letter-spacing:.5px">Uni-RoboController</span>
+      <span class="pill">遥控 · 模型 · 协议</span><div class="spacer"></div>
+      <span class="pill mono">v0.1.0-m20</span><div class="icon-btn">☾</div></div><div style="flex:1;display:flex;gap:16px;padding:16px 18px;min-height:0"><div style="flex:.92;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:var(--shadow)">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between">
+        <div><div style="color:var(--accent);font-size:9px;font-weight:800;letter-spacing:2px">UNI-ROBOCONTROLLER</div>
+          <div style="font-size:26px;font-weight:800;margin-top:4px">连接机器人</div></div>
+        <div class="pill">● 演示数据</div>
+      </div>
+      <div style="position:relative;flex:1;margin:14px 0;border-radius:16px;overflow:hidden;background:linear-gradient(160deg,var(--hero1),var(--hero2));border:1px solid var(--line)">
+        <svg width="100%" height="100%" viewBox="0 0 1080 620" preserveAspectRatio="xMidYMid meet"><g stroke="var(--grid)" stroke-width="1"><line x1="540" y1="-3" x2="-346" y2="430"/><line x1="540" y1="-3" x2="1426" y2="430"/><line x1="595" y1="24" x2="-291" y2="457"/><line x1="485" y1="24" x2="1371" y2="457"/><line x1="651" y1="51" x2="-235" y2="484"/><line x1="429" y1="51" x2="1315" y2="484"/><line x1="706" y1="78" x2="-180" y2="511"/><line x1="374" y1="78" x2="1260" y2="511"/><line x1="762" y1="105" x2="-125" y2="538"/><line x1="318" y1="105" x2="1205" y2="538"/><line x1="817" y1="132" x2="-69" y2="565"/><line x1="263" y1="132" x2="1149" y2="565"/><line x1="872" y1="160" x2="-14" y2="592"/><line x1="208" y1="160" x2="1094" y2="592"/><line x1="928" y1="187" x2="42" y2="619"/><line x1="152" y1="187" x2="1038" y2="619"/><line x1="983" y1="214" x2="97" y2="646"/><line x1="97" y1="214" x2="983" y2="646"/><line x1="1038" y1="241" x2="152" y2="673"/><line x1="42" y1="241" x2="928" y2="673"/><line x1="1094" y1="268" x2="208" y2="700"/><line x1="-14" y1="268" x2="872" y2="700"/><line x1="1149" y1="295" x2="263" y2="728"/><line x1="-69" y1="295" x2="817" y2="728"/><line x1="1205" y1="322" x2="318" y2="755"/><line x1="-125" y1="322" x2="762" y2="755"/><line x1="1260" y1="349" x2="374" y2="782"/><line x1="-180" y1="349" x2="706" y2="782"/><line x1="1315" y1="376" x2="429" y2="809"/><line x1="-235" y1="376" x2="651" y2="809"/><line x1="1371" y1="403" x2="485" y2="836"/><line x1="-291" y1="403" x2="595" y2="836"/><line x1="1426" y1="430" x2="540" y2="863"/><line x1="-346" y1="430" x2="540" y2="863"/></g><ellipse cx="540" cy="466.8" rx="184.0" ry="64.4" fill="var(--accent)" opacity="0.06"/><line x1="493" y1="199" x2="493" y2="255" stroke="#9AA7BC" stroke-width="14.72" stroke-linecap="round"/><line x1="493" y1="255" x2="494" y2="314" stroke="#9AA7BC" stroke-width="11.96" stroke-linecap="round"/><circle cx="494" cy="314" r="15.64" fill="#3A4354"/><circle cx="494" cy="314" r="15.64" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="493" cy="199" r="11.040000000000001" fill="#5E6B82"/><circle cx="493" cy="255" r="9.200000000000001" fill="#5E6B82"/><line x1="730" y1="315" x2="765" y2="389" stroke="#9AA7BC" stroke-width="14.72" stroke-linecap="round"/><line x1="765" y1="389" x2="779" y2="453" stroke="#9AA7BC" stroke-width="11.96" stroke-linecap="round"/><circle cx="779" cy="453" r="15.64" fill="#3A4354"/><circle cx="779" cy="453" r="15.64" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="730" cy="315" r="11.040000000000001" fill="#5E6B82"/><circle cx="765" cy="389" r="9.200000000000001" fill="#5E6B82"/><line x1="350" y1="269" x2="315" y2="342" stroke="#9AA7BC" stroke-width="14.72" stroke-linecap="round"/><line x1="315" y1="342" x2="301" y2="407" stroke="#9AA7BC" stroke-width="11.96" stroke-linecap="round"/><circle cx="301" cy="407" r="15.64" fill="#3A4354"/><circle cx="301" cy="407" r="15.64" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="350" cy="269" r="11.040000000000001" fill="#5E6B82"/><circle cx="315" cy="342" r="9.200000000000001" fill="#5E6B82"/><line x1="587" y1="385" x2="587" y2="476" stroke="#9AA7BC" stroke-width="14.72" stroke-linecap="round"/><line x1="587" y1="476" x2="586" y2="546" stroke="#9AA7BC" stroke-width="11.96" stroke-linecap="round"/><circle cx="586" cy="546" r="15.64" fill="#3A4354"/><circle cx="586" cy="546" r="15.64" fill="none" stroke="#9AA7BC" stroke-width="2"/><circle cx="587" cy="385" r="11.040000000000001" fill="#5E6B82"/><circle cx="587" cy="476" r="9.200000000000001" fill="#5E6B82"/><polygon points="473,117 758,256 607,329 322,190" fill="#7C8AA0" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="322,268 607,407 607,329 322,190" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="758,334 607,407 607,329 758,256" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="493,141 682,233 587,280 398,187" fill="#5E6B82" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="398,200 587,293 587,280 398,187" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="682,246 587,293 587,280 682,233" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="540,142 603,173 540,204 477,173" fill="#7C8AA0" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="477,210 540,241 540,204 477,173" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><polygon points="603,210 540,241 540,204 603,173" fill="#3A4354" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/><line x1="540" y1="173" x2="595" y2="81" stroke="#8FB4E8" stroke-width="23.92" stroke-linecap="round"/><line x1="595" y1="81" x2="706" y2="100" stroke="#8FB4E8" stroke-width="18.400000000000002" stroke-linecap="round"/><line x1="706" y1="100" x2="797" y2="104" stroke="#8FB4E8" stroke-width="13.8" stroke-linecap="round"/><circle cx="540" cy="173" r="11.96" fill="#5E6B82"/><circle cx="540" cy="173" r="11.96" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="595" cy="81" r="11.96" fill="#5E6B82"/><circle cx="595" cy="81" r="11.96" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="706" cy="100" r="11.96" fill="#5E6B82"/><circle cx="706" cy="100" r="11.96" fill="none" stroke="#8FB4E8" stroke-width="2"/><circle cx="797" cy="104" r="13.8" fill="#E8A64C"/><line x1="797" y1="104" x2="821" y2="96" stroke="#E8A64C" stroke-width="5.5200000000000005" stroke-linecap="round"/><line x1="797" y1="104" x2="817" y2="115" stroke="#E8A64C" stroke-width="5.5200000000000005" stroke-linecap="round"/><line x1="497" y1="169" x2="735" y2="285" stroke="var(--accent)" stroke-width="3" opacity="0.8"/></svg>
+        <div style="position:absolute;top:12px;left:12px" class="pill green">● 已配对</div>
+        <div style="position:absolute;top:12px;right:12px" class="pill">LAN</div>
+        <div style="position:absolute;bottom:12px;left:12px" class="pill mono">固件 v2.4.1</div>
+      </div>
+      <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:14px">
+        <div><div style="font-size:22px;font-weight:800">M20_Piper</div>
+          <div style="color:var(--muted);font-size:11px;margin-top:3px">四足 + 机械臂 · 固件 v2.4.1 · 已配对</div></div>
+        <div style="text-align:right"><div style="display:flex;align-items:center;gap:5px;justify-content:flex-end"><div class="live-dot"></div><span style="color:var(--green-ink);font-size:11px;font-weight:700">已就绪</span></div>
+          <div style="color:var(--muted);font-size:10px">等待连接</div></div>
+      </div>
+      <div style="height:48px;border-radius:13px;background:var(--accent);display:flex;align-items:center;justify-content:center;gap:10px;color:#fff;font-size:15px;font-weight:800;box-shadow:0 6px 18px var(--red-bg)">
+        连接并解锁 <span style="background:rgba(255,255,255,.25);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center">→</span></div>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <div style="flex:1;height:36px;border-radius:10px;background:var(--surface2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink)">⌗ 扫码配对</div>
+        <div style="flex:1;height:36px;border-radius:10px;background:var(--surface2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink)">⌁ 手动 IP</div>
+      </div>
+    </div><div style="flex:1.08;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-size:14px;font-weight:800">附近设备</span><span style="color:var(--muted);font-size:11px">3 台</span><div class="spacer"></div><span class="pill green">● 局域网</span></div>
+      <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px">
+          <div style="width:40px;height:40px;border-radius:12px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--accent)">◈</div>
+          <div style="flex:1"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:14px;font-weight:700">M20_Piper</span><span class="pill green" style="height:20px;font-size:10px">已配对</span></div>
+            <div style="color:var(--muted);font-size:10.5px;margin-top:3px">四足 + 机械臂 · 已配对</div>
+            <div style="color:var(--faint);font-size:9.5px">10.0.2.2 · 信号强 · 12 ms</div></div>
+          <div class="icon-btn" style="border-radius:50%">›</div></div>
+      <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px">
+          <div style="width:40px;height:40px;border-radius:12px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--accent)">◈</div>
+          <div style="flex:1"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:14px;font-weight:700">M20_Lab-02</span><span class="pill amber" style="height:20px;font-size:10px">未配对</span></div>
+            <div style="color:var(--muted);font-size:10.5px;margin-top:3px">四足 · 待配对</div>
+            <div style="color:var(--faint);font-size:9.5px">10.0.2.15 · 信号中 · 38 ms</div></div>
+          <div class="icon-btn" style="border-radius:50%">›</div></div>
+      <div style="display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px">
+          <div style="width:40px;height:40px;border-radius:12px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--accent)">◈</div>
+          <div style="flex:1"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:14px;font-weight:700">Go2_Field</span><span class="pill " style="height:20px;font-size:10px">离线</span></div>
+            <div style="color:var(--muted);font-size:10.5px;margin-top:3px">四足 · 离线</div>
+            <div style="color:var(--faint);font-size:9.5px">最后在线 2 小时前</div></div>
+          <div class="icon-btn" style="border-radius:50%">›</div></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:14px;font-weight:800">最近连接</span><span style="color:var(--muted);font-size:11px">仅本机</span></div>
+      <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 14px">
+          <div class="live-dot"></div><div style="flex:1"><div style="font-size:12px;font-weight:700">M20_Piper</div>
+          <div style="color:var(--muted);font-size:10px">今天 21:36 · 时长 12 分钟</div></div><span style="color:var(--faint)">›</span></div>
+      <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 14px">
+          <div class="live-dot"></div><div style="flex:1"><div style="font-size:12px;font-weight:700">M20_Lab-02</div>
+          <div style="color:var(--muted);font-size:10px">昨天 18:02 · 时长 3 分钟</div></div><span style="color:var(--faint)">›</span></div>
+    </div></div></div></body></html>
