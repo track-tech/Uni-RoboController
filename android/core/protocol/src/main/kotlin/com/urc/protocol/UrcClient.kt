@@ -118,6 +118,21 @@ class UrcClient(
         return capability ?: throw UrcException(0x0102, "CAPS 为空")
     }
 
+    /** 发送 CTRL（controller 角色）。axes 为 int16 归一化值，buttons 为位图字。 */
+    fun sendControl(mode: Int, axes: IntArray, buttons: IntArray = intArrayOf(0), flags: Int = 0) {
+        send(Urc.T_CTRL, Messages.packControl(mode, axes, buttons, flags), encrypt = true)
+    }
+
+    /** 急停：服务端锁存，需 releaseEstop + arm 两步恢复。 */
+    fun sendEstop(reason: Int = 1) {
+        send(Urc.T_ESTOP, Messages.packEstop(reason, System.nanoTime() / 1000), encrypt = true)
+    }
+
+    /** ARM / RELEASE_ESTOP / RELEASE 等会话动作。 */
+    fun sendSession(action: Int) {
+        sendSessionCtrl(action)
+    }
+
     fun close() {
         if (closed) return
         val wasConnected = crypto != null && sessionId != 0

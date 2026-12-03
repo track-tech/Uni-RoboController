@@ -17,6 +17,15 @@ class ProtocolTest {
         assertEquals(0xE3069283.toInt(), Crc32c.of("123456789".toByteArray()))
     }
 
+
+    @Test
+    fun controlAndEstopEncoding() {
+        val ctrl = Messages.packControl(0, intArrayOf(16384, -1, 0, 150), intArrayOf(0), 0)
+        assertEquals("00040100" + "0040ffff00009600" + "00000000", ctrl.toHex())
+        val estop = Messages.packEstop(1, 0x0102030405060708L)
+        assertEquals("010807060504030201", estop.toHex())
+    }
+
     @Test
     fun frameEncodeCtrlMatchesVector() {
         val payload = hex("000401006400ceff0000190005000000")

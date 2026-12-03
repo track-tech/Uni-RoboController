@@ -245,6 +245,28 @@ object Messages {
 
     // ---------- SESSION_CTRL / EVENT / ERROR / PING ----------
 
+    // ---------- CTRL / ESTOP ----------
+
+    /** CTRL: mode u8, axis_count u8, button_words u8, flags u8, int16 axes, u32 buttons. */
+    fun packControl(mode: Int, axes: IntArray, buttons: IntArray = intArrayOf(0), flags: Int = 0): ByteArray {
+        require(axes.size <= 16) { "too many axes" }
+        require(buttons.size == 1 || buttons.size == 2) { "buttons must be 1 or 2 words" }
+        val buffer = ByteBuffer.allocate(4 + axes.size * 2 + buttons.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put(mode.toByte())
+        buffer.put(axes.size.toByte())
+        buffer.put(buttons.size.toByte())
+        buffer.put(flags.toByte())
+        axes.forEach { buffer.putShort(it.toShort()) }
+        buttons.forEach { buffer.putInt(it) }
+        return buffer.array()
+    }
+
+    fun packEstop(reason: Int, tsUs: Long): ByteArray =
+        ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN)
+            .put(reason.toByte())
+            .putLong(tsUs)
+            .array()
+
     fun packSessionCtrl(action: Int): ByteArray = byteArrayOf(action.toByte(), 0, 0, 0)
 
     fun parseSessionCtrl(payload: ByteArray): Int = payload[0].toInt() and 0xFF
