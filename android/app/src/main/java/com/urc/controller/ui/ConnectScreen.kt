@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontFamily
@@ -47,6 +48,8 @@ import com.urc.controller.robot.DiscoveredRobot
 import com.urc.controller.robot.LinkStatus
 import com.urc.controller.robot.RobotDiscovery
 import com.urc.controller.robot.RobotLink
+import com.urc.controller.robot.SavedPairing
+import com.urc.controller.robot.SecretStore
 import androidx.compose.runtime.collectAsState
 
 /**
@@ -67,12 +70,20 @@ fun ConnectScreen(
     val status by RobotLink.status.collectAsState()
     val error by RobotLink.error.collectAsState()
 
-    var host by rememberSaveable { mutableStateOf(initialHost?.takeIf { it.isNotBlank() } ?: "10.0.2.2") }
-    var port by rememberSaveable { mutableStateOf(if (initialPort > 0) initialPort.toString() else "47800") }
+    val context = LocalContext.current
+    var saved by remember { mutableStateOf(SecretStore.load(context)) }
+    var host by rememberSaveable {
+        mutableStateOf(initialHost?.takeIf { it.isNotBlank() } ?: saved?.host ?: "10.0.2.2")
+    }
+    var port by rememberSaveable {
+        mutableStateOf(if (initialPort > 0) initialPort.toString() else saved?.port?.toString() ?: "47800")
+    }
     var secret by rememberSaveable { mutableStateOf(initialSecret ?: "") }
     var validation by remember { mutableStateOf<String?>(null) }
     var nearby by remember { mutableStateOf(emptyList<DiscoveredRobot>()) }
     var scanning by remember { mutableStateOf(false) }
+    var nearbyExpanded by remember { mutableStateOf(true) }
+    var selectedName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -82,7 +93,16 @@ fun ConnectScreen(
     }
 
     LaunchedEffect(status) {
-        if (status == LinkStatus.Connected) onConnected()
+        if (status == LinkStatus.Connected) {
+            val p = port.toIntOrNull()
+            val bytes = RobotLink.parsePairingCode(secret)
+            if (p != null && bytes != null) {
+                SecretStore.save(context, host.trim(), p, bytes,
+                    com.urc.controller.robot.RobotLink.capability.value?.robotName.orEmpty())
+                saved = SavedPairing(host.trim(), p, bytes)
+            }
+            onConnected()
+        }
     }
 
 
@@ -167,16 +187,22 @@ fun ConnectScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("附近设备", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
-                            scanning -> "扫描中…"
-                            nearby.isEmpty() -> "未发现，可手动输入"
-                            else -> "${nearby.size} 台"
-                        },
-                        color = c.faint, fontSize = 10.sp,
-                    )
+                    if (nearbyExpanded) {
+                        Text("附近设备", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            when {
+                                scanning -> "扫描中…"
+                                nearby.isEmpty() -> "未发现，可手动输入"
+                                else -> "${nearby.size} 台"
+                            },
+                            color = c.faint, fontSize = 10.sp,
+                        )
+                    } else {
+                        Text("已选择", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(selectedName.ifBlank { host }, color = c.greenInk, fontSize = 10.sp)
+                    }
                     Spacer(Modifier.weight(1f))
                     Box(
                         Modifier
@@ -184,6 +210,7 @@ fun ConnectScreen(
                             .background(c.surface2)
                             .border(1.dp, c.line, RoundedCornerShape(8.dp))
                             .clickable(enabled = !scanning) {
+                                nearbyExpanded = true
                                 scope.launch {
                                     scanning = true
                                     nearby = RobotDiscovery.scan()
@@ -191,37 +218,41 @@ fun ConnectScreen(
                                 }
                             }
                             .padding(horizontal = 9.dp, vertical = 5.dp),
-                    ) { Text(if (scanning) "…" else "重新扫描", color = c.muted, fontSize = 10.sp) }
+                    ) { Text(if (scanning) "…" else "换设备", color = c.muted, fontSize = 10.sp) }
                 }
-                nearby.take(3).forEach { robot ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(c.surface)
-                            .border(1.dp, c.line, RoundedCornerShape(10.dp))
-                            .clickable {
-                                host = robot.host
-                                port = robot.ctrlPort.toString()
-                            }
-                            .padding(horizontal = 11.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier.size(7.dp).clip(CircleShape)
-                                .background(if (robot.pairState == 1) c.green else c.amber),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(robot.name, color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                "${robot.host}:${robot.ctrlPort} · ${robot.form.ifBlank { "URC" }}",
-                                color = c.muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                if (nearbyExpanded) {
+                    nearby.take(3).forEach { robot ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.surface)
+                                .border(1.dp, c.line, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    host = robot.host
+                                    port = robot.ctrlPort.toString()
+                                    selectedName = robot.name
+                                    nearbyExpanded = false
+                                }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(7.dp).clip(CircleShape)
+                                    .background(if (robot.pairState == 1) c.green else c.amber),
                             )
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(robot.name, color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${robot.host}:${robot.ctrlPort} · ${robot.form.ifBlank { "URC" }}",
+                                    color = c.muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            Text("使用 ›", color = c.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text("使用 ›", color = c.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
                     }
-                    Spacer(Modifier.height(5.dp))
                 }
 
                 Column(
@@ -252,19 +283,38 @@ fun ConnectScreen(
                             colors = fieldColors(c),
                         )
                     }
-                    Text("32 字节 secret（hex）", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("配对码", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        saved?.let {
+                            Text(
+                                "已保存 ${it.host}",
+                                color = c.greenInk, fontSize = 9.sp,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "忘记",
+                                color = c.red, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable {
+                                    SecretStore.clear(context)
+                                    saved = null
+                                    secret = ""
+                                },
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = secret,
                         onValueChange = { secret = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("secret hex") },
-                        placeholder = { Text("64 位 hex，可带空格/冒号", fontSize = 11.sp) },
+                        label = { Text("URCPAIR:… / 配对码") },
+                        placeholder = { Text("粘贴 Agent 输出的 URCPAIR:…", fontSize = 11.sp) },
                         visualTransformation = PasswordVisualTransformation(),
                         colors = fieldColors(c),
                     )
                     Text(
-                        "mock/参考 Agent 的 secret 见启动参数；生产由配对流程下发。",
+                        "配对码由 Agent 启动时输出（URCPAIR:…）；配对后加密保存在本机。",
                         color = c.faint,
                         fontSize = 10.sp,
                     )
@@ -297,11 +347,14 @@ fun ConnectScreen(
                             .background(c.accent)
                             .clickable(enabled = status != LinkStatus.Connecting) {
                                 val p = port.toIntOrNull()
-                                val bytes = RobotLink.parseSecretHex(secret)
+                                val typed = RobotLink.parsePairingCode(secret)
+                                val bytes = typed ?: saved?.secret
                                 validation = when {
                                     host.isBlank() -> "请输入 host"
                                     p == null || p !in 1..65535 -> "端口无效"
-                                    bytes == null -> "secret 需要 64 位 hex（32 字节）"
+                                    secret.isBlank() && saved == null -> "请输入配对码（URCPAIR:…）"
+                                    secret.isNotBlank() && typed == null -> "配对码无效，应为 URCPAIR:… 或 32B base64"
+                                    bytes == null -> "配对码无效"
                                     else -> null
                                 }
                                 if (validation == null && p != null && bytes != null) {

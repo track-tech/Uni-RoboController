@@ -41,10 +41,12 @@ adb shell am start -n com.urc.controller/.MainActivity
 
 # 可选：自动化/直达 viewer 时才传 intent 参数
 adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
-  --es host 10.0.2.2 --ei port 47800 --es secret <64位hex>
+  --es host 10.0.2.2 --ei port 47800 --es secret "URCPAIR:<base64>"
 ```
 
-启动参数只用于自动化验收，不是 App 运行前提。
+启动参数只用于自动化验收，不是 App 运行前提。Agent 首次启动会输出
+`URCPAIR:<base64>`；连接页粘贴该配对码即可，不再需要 64 位 hex。
+配对成功后 secret 用 Android Keystore 加密保存，下次启动自动重连。
 
 详细步骤、Android SDK、手柄/真机与 Windows 迁移检查清单见
 [Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md) 与

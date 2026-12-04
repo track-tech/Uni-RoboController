@@ -85,7 +85,7 @@ fun ModelViewerScreen(
     onBack: () -> Unit,
     autoHost: String? = null,
     autoPort: Int = 0,
-    autoSecretHex: String? = null,
+    autoPairingCode: String? = null,
 ) {
     val context = LocalContext.current
     val c = UrcColors.current
@@ -133,8 +133,8 @@ fun ModelViewerScreen(
     }
 
     // 自动连接（adb --es host ... --ei port ... --es secret ...）
-    LaunchedEffect(autoHost, autoPort, autoSecretHex) {
-        val secret = autoSecretHex?.let(RobotLink::parseSecretHex)
+    LaunchedEffect(autoHost, autoPort, autoPairingCode) {
+        val secret = autoPairingCode?.let(RobotLink::parsePairingCode)
         if (!autoHost.isNullOrBlank() && autoPort > 0 && secret != null) {
             RobotLink.connect(autoHost, autoPort, secret)
         }
@@ -462,8 +462,8 @@ fun ModelViewerScreen(
     if (showConnect) {
         ConnectDialog(
             onDismiss = { showConnect = false },
-            onConnect = { host, port, secretHex ->
-                RobotLink.parseSecretHex(secretHex)?.let { secret ->
+            onConnect = { host, port, pairingCode ->
+                RobotLink.parsePairingCode(pairingCode)?.let { secret ->
                     RobotLink.connect(host, port, secret)
                     showConnect = false
                 }
@@ -775,7 +775,7 @@ private fun ConnectDialog(
                 OutlinedTextField(
                     value = secret,
                     onValueChange = { secret = it },
-                    label = { Text("配对 secret（64 位 hex）") },
+                    label = { Text("配对码（URCPAIR:…）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -792,8 +792,8 @@ private fun ConnectDialog(
                     validation = "端口无效"
                     return@TextButton
                 }
-                if (RobotLink.parseSecretHex(secret) == null) {
-                    validation = "secret 需要 32 B（64 位 hex）"
+                if (RobotLink.parsePairingCode(secret) == null) {
+                    validation = "配对码无效，应为 URCPAIR:… 或 32B base64"
                     return@TextButton
                 }
                 onConnect(host.trim(), p, secret)

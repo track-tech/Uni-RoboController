@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.net.URLDecoder
+import java.util.Base64
 
 enum class LinkStatus { Idle, Connecting, Connected, Error }
 
@@ -236,5 +238,38 @@ object RobotLink {
         if (clean.length != 64) return null
         if (clean.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
         return ByteArray(32) { clean.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    /**
+     * 配对码解析：优先 `URCPAIR:<base64>`（Agent 启动时输出），也接受
+     * `urc://pair?secret=<base64>`、裸 32 字节 base64，以及旧 64 位 hex。
+     */
+    fun parsePairingCode(text: String): ByteArray? {
+        var value = text.trim()
+        if (value.startsWith("URCPAIR:", ignoreCase = true)) {
+            value = value.substringAfter(':').trim()
+        } else if (value.startsWith("urc://", ignoreCase = true)) {
+            val query = value.substringAfter('?', "")
+            value = query.split('&')
+                .firstOrNull { it.startsWith("secret=") }
+                ?.substringAfter('=')
+                ?.let { URLDecoder.decode(it, "UTF-8") }
+                ?: return null
+        }
+        val clean = value.filterNot { it.isWhitespace() || it == ':' || it == '-' }
+        parseSecretHex(clean)?.let { return it }
+        val padded = when (clean.length % 4) {
+            2 -> "$clean=="
+            3 -> "$clean="
+            else -> clean
+        }
+        for (decoder in listOf(Base64.getDecoder(), Base64.getUrlDecoder())) {
+            try {
+                val bytes = decoder.decode(padded)
+                if (bytes.size == 32) return bytes
+            } catch (_: Throwable) {
+            }
+        }
+        return null
     }
 }

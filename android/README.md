@@ -72,7 +72,7 @@ App 侧 `RobotLink` 维护连接与状态，查看器：
 
 ```bash
 adb shell am start -n com.urc.controller/.MainActivity \
-  --es screen viewer --es host 10.0.2.2 --ei port 47800 --es secret <64位hex>
+  --es screen viewer --es host 10.0.2.2 --ei port 47800 --es secret "URCPAIR:<base64>"
 ```
 
 联调结果见 [docs/reports/m20-live-link.md](../docs/reports/m20-live-link.md)。
