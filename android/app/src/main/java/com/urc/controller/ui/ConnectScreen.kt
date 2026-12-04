@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +42,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import com.urc.controller.robot.DiscoveredRobot
 import com.urc.controller.robot.LinkStatus
+import com.urc.controller.robot.RobotDiscovery
 import com.urc.controller.robot.RobotLink
 import androidx.compose.runtime.collectAsState
 
@@ -67,6 +71,15 @@ fun ConnectScreen(
     var port by rememberSaveable { mutableStateOf(if (initialPort > 0) initialPort.toString() else "47800") }
     var secret by rememberSaveable { mutableStateOf(initialSecret ?: "") }
     var validation by remember { mutableStateOf<String?>(null) }
+    var nearby by remember { mutableStateOf(emptyList<DiscoveredRobot>()) }
+    var scanning by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        scanning = true
+        nearby = RobotDiscovery.scan()
+        scanning = false
+    }
 
     LaunchedEffect(status) {
         if (status == LinkStatus.Connected) onConnected()
@@ -151,6 +164,64 @@ fun ConnectScreen(
                         Text(if (dark) "☀ 浅色" else "☾ 深色", color = c.ink, fontSize = 11.sp,
                             fontWeight = FontWeight.Bold)
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("附近设备", color = c.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            scanning -> "扫描中…"
+                            nearby.isEmpty() -> "未发现，可手动输入"
+                            else -> "${nearby.size} 台"
+                        },
+                        color = c.faint, fontSize = 10.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.surface2)
+                            .border(1.dp, c.line, RoundedCornerShape(8.dp))
+                            .clickable(enabled = !scanning) {
+                                scope.launch {
+                                    scanning = true
+                                    nearby = RobotDiscovery.scan()
+                                    scanning = false
+                                }
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                    ) { Text(if (scanning) "…" else "重新扫描", color = c.muted, fontSize = 10.sp) }
+                }
+                nearby.take(3).forEach { robot ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(c.surface)
+                            .border(1.dp, c.line, RoundedCornerShape(10.dp))
+                            .clickable {
+                                host = robot.host
+                                port = robot.ctrlPort.toString()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(7.dp).clip(CircleShape)
+                                .background(if (robot.pairState == 1) c.green else c.amber),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(robot.name, color = c.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${robot.host}:${robot.ctrlPort} · ${robot.form.ifBlank { "URC" }}",
+                                color = c.muted, fontSize = 9.sp, fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                        Text("使用 ›", color = c.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(5.dp))
                 }
 
                 Column(

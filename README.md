@@ -8,7 +8,7 @@
 >
 > 状态：**UI v2 已落地（2026-12-03）**；S1/S2 + Android M20 viewer + 真实 controller 驾驶链路。已交付协议/CTS/mock/参考 Agent、
 > 横屏 Compose 驾驶页、M20_Piper 真实 URDF+STL 实时同步、viewer 只读/多会话、
-> 模型包 hash/HTTP(S)/token/缓存。范围按 B 方案（见
+> 模型包 hash/HTTP(S)/token/缓存、LAN 发现。范围按 B 方案（见
 > [ADR-0014](docs/adr/0014-scope-app-protocol-cts.md)）：本项目交付
 > **Android App + 协议 + CTS + mock/最小参考 Agent**；机器人端生产实现由厂商/社区按协议完成。
 >
