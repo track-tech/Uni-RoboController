@@ -36,9 +36,15 @@ agent/build/mock_robot --bind 0.0.0.0 --ctrl-port 47800 --discovery-port 47810 \
   --capability protocol/examples/capability.m20_piper.json \
   --secret-file /path/to/mock.secret
 
+# 正常启动：无需任何参数，连接页会自动 LAN 发现
+adb shell am start -n com.urc.controller/.MainActivity
+
+# 可选：自动化/直达 viewer 时才传 intent 参数
 adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
   --es host 10.0.2.2 --ei port 47800 --es secret <64位hex>
 ```
+
+启动参数只用于自动化验收，不是 App 运行前提。
 
 详细步骤、Android SDK、手柄/真机与 Windows 迁移检查清单见
 [Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md) 与
