@@ -45,7 +45,14 @@ adb shell am start -n com.urc.controller/.MainActivity --es screen viewer \
 ```
 
 启动参数只用于自动化验收，不是 App 运行前提。Agent 首次启动会输出
-`URCPAIR:<base64>`；连接页粘贴该配对码即可，不再需要 64 位 hex。
+`URCPAIR:<base64>`；若用 `--secret-file`，可显式生成配对码：
+
+```bash
+python tools/pair_code.py /path/to/mock.secret
+# URCPAIR:...
+```
+
+连接页粘贴该配对码即可，不再需要 64 位 hex。
 配对成功后 secret 用 Android Keystore 加密保存，下次启动自动重连。
 
 详细步骤、Android SDK、手柄/真机与 Windows 迁移检查清单见
