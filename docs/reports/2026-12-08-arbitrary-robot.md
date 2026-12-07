@@ -38,5 +38,6 @@
 
 - App tests **34**（新增按键映射 5 个），protocol **17**，lint 0；
 - `ctest` 5/5；
-- 任意机器人 debug 下载/加载实测通过；
+- 任意机器人 debug 下载/加载实测通过；release M20 回归通过；
+- CI run 47868473082 全绿。
 - 已知边界：只支持 `urdf+stl/v1`，不支持 GLB；release 任意机器人模型服务需 HTTPS。
