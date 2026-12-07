@@ -18,8 +18,22 @@ class GamepadState {
         private set
     var rightX by mutableFloatStateOf(0f)
         private set
+    var leftTrigger by mutableFloatStateOf(0f)
+        private set
+    var rightTrigger by mutableFloatStateOf(0f)
+        private set
     var pressedKeys by mutableStateOf(emptySet<Int>())
         private set
+
+    /** 失焦/暂停/断连时清空，避免按键或摇杆卡住。 */
+    fun clearInputs() {
+        leftX = 0f
+        leftY = 0f
+        rightX = 0f
+        leftTrigger = 0f
+        rightTrigger = 0f
+        pressedKeys = emptySet()
+    }
 
     fun refreshConnection() {
         val ids = InputDevice.getDeviceIds()
@@ -43,8 +57,21 @@ class GamepadState {
         leftX = event.getAxisValue(MotionEvent.AXIS_X).coerceIn(-1f, 1f)
         leftY = event.getAxisValue(MotionEvent.AXIS_Y).coerceIn(-1f, 1f)
         rightX = event.getAxisValue(MotionEvent.AXIS_Z).coerceIn(-1f, 1f)
+        leftTrigger = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_BRAKE),
+        ).coerceIn(0f, 1f)
+        rightTrigger = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_GAS),
+        ).coerceIn(0f, 1f)
         return true
     }
+
+    /** 当前所有标准手柄按键的 URC 位图（2 个 u32）。 */
+    fun buttonWords(): IntArray = GamepadButtons.words(pressedKeys, leftTrigger, rightTrigger)
+
+    fun buttonLabels(): List<String> = GamepadButtons.labels(pressedKeys, leftTrigger, rightTrigger)
 
     fun updateKey(keyCode: Int, pressed: Boolean): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_VOLUME_UP ||

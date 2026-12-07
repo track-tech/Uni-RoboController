@@ -233,7 +233,7 @@ private:
     std::vector<float> axes_;
     std::vector<std::pair<float, float>> joint_ranges_;
     uint32_t mode_ = 0;
-    uint16_t buttons_ = 0;
+    uint64_t buttons_ = 0;
     bool estop_ = false;
     bool unhealthy_ = false;
     uint64_t started_us_ = 0;

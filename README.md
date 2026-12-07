@@ -59,14 +59,16 @@ python tools/pair_code.py /path/to/mock.secret
 [Linux 开发环境与迁移指南](docs/19-dev-setup-linux.md) 与
 [android/README.md](android/README.md)。
 
-## 当前能力（2026-12-01）
+## 当前能力（2026-12-08）
 
 - **协议内核**：`:core:protocol`，83 向量、fail-closed、viewer/多 viewer、seq rekey、握手重试；
+- **任意机器人模型**：按 CAPS `model.bundle_hash/url` 缓存/下载任意 `urdf+stl/v1` 包，不再写死 M20；
+- **全手柄按键**：标准手柄按键 → URC 2×u32 buttons 位图，20 ms 发送，Agent 64 位透传；
 - **M20 viewer**：27 links / 26 joints / 24 DOF / 422,384 面，MODEL_STATE 实时同步；
 - **状态可信**：STALE/INVALID 冻结/压暗，缺关节/base_link/hash 拒绝运动；
 - **模型分发**：`urdf+stl/v1` hash、HTTP(S)、Bearer token（TTL/次数）、zip 安全限制、缓存/淘汰/进度/取消；
 - **Agent**：session/CSPRNG/health/TTL、内置模型 HTTP(S) 服务；
-- **质量**：CTS P0 11/11；mock 31 / ref 28+3；ASAN/UBSAN、Werror、lint 0；App 25 tests。
+- **质量**：CTS P0 11/11；mock 31 / ref 28+3；ASAN/UBSAN、Werror、lint 0；App 34 tests。
 
 本地 release 打包：
 

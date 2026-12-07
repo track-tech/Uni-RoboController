@@ -1027,7 +1027,8 @@ void UrcServer::on_ctrl(const Frame& frame) {
     AdapterCommand cmd;
     cmd.mode = ctrl.mode;
     cmd.axes = std::move(values);
-    cmd.buttons = static_cast<uint16_t>(ctrl.buttons.size() > 0 ? ctrl.buttons[0] & 0xFFFF : 0);
+    cmd.buttons = static_cast<uint64_t>(ctrl.buttons.size() > 0 ? ctrl.buttons[0] : 0);
+    if (ctrl.buttons.size() > 1) cmd.buttons |= static_cast<uint64_t>(ctrl.buttons[1]) << 32;
     runtime_->submit(std::move(cmd));
     last_ctrl_ms_ = monotonic_ms();
     watchdog_fired_ = false;

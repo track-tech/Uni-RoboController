@@ -97,6 +97,7 @@ fun DriveScreen(pad: GamepadState, onBack: () -> Unit, onOpenModel: () -> Unit) 
                     rx.coerceIn(-1f, 1f),    // body.angular_z
                     0f,                       // body.height
                 ),
+                buttons = pad.buttonWords(),
             )
             delay(20)
         }
@@ -486,6 +487,14 @@ private fun GamepadBar(
                 ),
                 color = c.monoInk, fontSize = 10.sp, fontFamily = FontFamily.Monospace,
                 lineHeight = 15.sp,
+            )
+        }
+        Column(Modifier.width(120.dp)) {
+            Text("按键位", color = c.faint, fontSize = 9.sp)
+            Text(
+                pad.buttonLabels().joinToString(" ").ifBlank { "无" },
+                color = if (pad.buttonLabels().isEmpty()) c.faint else c.greenInk,
+                fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 2,
             )
         }
         Spacer(Modifier.weight(1f))

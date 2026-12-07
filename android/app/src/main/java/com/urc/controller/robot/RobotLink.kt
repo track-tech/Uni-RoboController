@@ -51,6 +51,9 @@ object RobotLink {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _host = MutableStateFlow<String?>(null)
+    val host: StateFlow<String?> = _host.asStateFlow()
+
     private val _capability = MutableStateFlow<CapabilityInfo?>(null)
     val capability: StateFlow<CapabilityInfo?> = _capability.asStateFlow()
 
@@ -86,6 +89,7 @@ object RobotLink {
         disconnect()
         val current = ++generation
         _status.value = LinkStatus.Connecting
+        _host.value = host.trim()
         _error.value = null
         _capability.value = null
         _model.value = null
@@ -152,12 +156,12 @@ object RobotLink {
     }
 
     /** 发送归一化控制量；仅在 Connected 时有效。 */
-    fun sendControl(axes: FloatArray) {
+    fun sendControl(axes: FloatArray, buttons: IntArray = intArrayOf(0)) {
         val client = client ?: return
         if (_status.value != LinkStatus.Connected) return
         val raw = IntArray(axes.size) { i -> (axes[i].coerceIn(-1f, 1f) * 32767f).toInt() }
         try {
-            client.sendControl(mode = 0, axes = raw)
+            client.sendControl(mode = 0, axes = raw, buttons = buttons)
         } catch (t: Throwable) {
             _error.value = t.message ?: t.toString()
         }
@@ -192,6 +196,7 @@ object RobotLink {
         job?.cancel()
         job = null
         _status.value = LinkStatus.Idle
+        _host.value = null
         _capability.value = null
         _model.value = null
         _telemetry.value = null

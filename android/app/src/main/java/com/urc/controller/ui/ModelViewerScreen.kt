@@ -103,6 +103,7 @@ fun ModelViewerScreen(
 
     val status by RobotLink.status.collectAsState()
     val capability by RobotLink.capability.collectAsState()
+    val linkHost by RobotLink.host.collectAsState()
     val linkError by RobotLink.error.collectAsState()
     var telemetryUi by remember { mutableStateOf<Telemetry?>(null) }
     var eventUi by remember { mutableStateOf<EventMsg?>(null) }
@@ -143,7 +144,7 @@ fun ModelViewerScreen(
     // 模型包 HTTP 下载：CAPS 提供 url + web_port，校验 bundle_hash 后从缓存加载
     LaunchedEffect(capability, autoHost) {
         val cap = capability ?: return@LaunchedEffect
-        val host = autoHost ?: return@LaunchedEffect
+        val host = autoHost ?: linkHost ?: return@LaunchedEffect
         if (cap.modelUrl.isBlank() || cap.webPort <= 0) return@LaunchedEffect
         val expected = ModelBundle.normalizeHash(cap.bundleHash)
         if (expected.length != 64) return@LaunchedEffect
@@ -366,6 +367,7 @@ fun ModelViewerScreen(
         )
 
         ViewerTopBar(
+            capability = capability,
             c = c,
             dark = darkTheme,
             onToggleTheme = toggleTheme,
@@ -474,6 +476,7 @@ fun ModelViewerScreen(
 
 @Composable
 private fun ViewerTopBar(
+    capability: CapabilityInfo?,
     c: UrcPalette,
     dark: Boolean,
     onToggleTheme: () -> Unit,
@@ -506,14 +509,14 @@ private fun ViewerTopBar(
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
-                "M20_Piper",
+                capability?.robotName?.ifBlank { "URDF 模型" } ?: "URDF 模型",
                 color = c.ink,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.2.sp,
             )
             Text(
-                "DeepRoboticsLab · URDF 实机模型",
+                capability?.form?.ifBlank { "URDF 模型" } ?: "URDF 模型",
                 color = c.muted,
                 fontSize = 8.sp,
             )

@@ -151,7 +151,7 @@ enum class SafeAction { kZero, kDamping, kGetDown, kEstop };
 struct AdapterCommand {       // UrcServer 已完成 range/mode/TTL 校验
   uint32_t mode;
   std::vector<float> axes;       // 物理值，顺序 = capability
-  uint16_t buttons;
+  uint64_t buttons;      // CTRL buttons[0] | buttons[1] << 32
 };
 
 struct TelemetryView {           // 适配器只填机器人侧

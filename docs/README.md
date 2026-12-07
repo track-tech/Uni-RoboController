@@ -38,6 +38,7 @@
 - [reports/2026-12-01-release-gate.md](reports/2026-12-01-release-gate.md) —— 干净构建 Release Gate（构建/CTS/ASAN/模型分发）。
 - [releases/v0.1.0-m20.md](releases/v0.1.0-m20.md) —— v0.1.0-m20 本地 RC 发布说明。
 - [reports/2026-12-03-ui-v2.md](reports/2026-12-03-ui-v2.md) —— UI v2 落地：双主题 + 真实 controller 驾驶链路。
+- [reports/2026-12-08-arbitrary-robot.md](reports/2026-12-08-arbitrary-robot.md) —— 任意机器人模型 + 全手柄按键。
 - [../protocol/README.md](../protocol/README.md) —— 协议定义、示例 capability、测试向量规划。
 
 ## 文档约定

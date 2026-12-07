@@ -34,7 +34,8 @@ struct AdapterCommand {
     uint64_t generation = 0;
     uint32_t mode = 0;
     std::vector<float> axes;
-    uint16_t buttons = 0;
+    // URC CTRL buttons[2] 合并为 64 位，低 32 位在前。
+    uint64_t buttons = 0;
 };
 
 struct TelemetryView {

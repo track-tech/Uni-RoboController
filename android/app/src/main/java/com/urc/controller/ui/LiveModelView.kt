@@ -1,7 +1,6 @@
 package com.urc.controller.ui
 
-import android.os.Handler
-import android.os.Looper
+import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +21,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.urc.controller.model.DirModelSource
 import com.urc.controller.model.JointSpec
+import com.urc.controller.model.ModelCache
 import com.urc.controller.model.ModelInstaller
 import com.urc.controller.model.ModelBundle
 import com.urc.controller.model.ModelStateMapper
@@ -29,9 +29,11 @@ import com.urc.controller.model.PoseResult
 import com.urc.controller.model.UrdfScene
 import com.urc.controller.model.UrdfSceneLoader
 import com.urc.controller.render.UrdfGlView
+import com.urc.controller.robot.LinkStatus
 import com.urc.controller.robot.RobotLink
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,46 +56,80 @@ fun LiveModelView(
     var scene by remember { mutableStateOf<UrdfScene?>(null) }
     var demo by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {
-        try {
-            scene = withContext(Dispatchers.IO) {
-                UrdfSceneLoader.load(
-                    source = com.urc.controller.model.AssetModelSource(
-                        context.applicationContext,
-                        "m20_piper",
-                    ),
-                    label = "assets/m20_piper/M20_Piper.urdf",
-                )
-            }
-            glView?.let { view ->
-                scene?.let(view::setScene)
-                view.setDemoEnabled(demo)
-            }
-        } catch (_: Throwable) {
-            // release 无资产：尝试已下载缓存
-        }
-    }
+    val host by RobotLink.host.collectAsState()
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var loadedFor by remember { mutableStateOf<String?>(null) }
+    val bundledHash = "06b8aa63ed566c25afe695e7ab9cdbaaaa97fff1bbb6f0849d04d6413adb8898"
 
-    // release 无内置资产时，查看器下载完成后再用缓存加载
-    LaunchedEffect(capability) {
-        if (scene != null) return@LaunchedEffect
-        val cap = capability ?: return@LaunchedEffect
-        val expected = ModelBundle.normalizeHash(cap.bundleHash)
-        if (expected.length != 64) return@LaunchedEffect
+    LaunchedEffect(capability, host) {
+        val cap = capability
+        val expected = cap?.let { ModelBundle.normalizeHash(it.bundleHash) }.orEmpty()
+        val useAssets = cap == null || expected == bundledHash
+        if (cap != null && expected.isEmpty()) {
+            scene = null
+            loadedFor = "none"
+            loadError = "该机器人未提供 URDF 模型"
+            return@LaunchedEffect
+        }
+        val key = if (useAssets) "assets" else expected
+        if (loadedFor == key && scene != null) return@LaunchedEffect
+        loadError = null
+        loadedFor = key
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
         try {
-            val cached = ModelInstaller.loadValid(
-                File(context.cacheDir, "models/$expected"), expected,
-            ) ?: return@LaunchedEffect
             val loaded = withContext(Dispatchers.IO) {
+                if (useAssets) {
+                    try {
+                        return@withContext UrdfSceneLoader.load(
+                            source = com.urc.controller.model.AssetModelSource(
+                                context.applicationContext,
+                                "m20_piper",
+                            ),
+                            label = "assets/m20_piper/M20_Piper.urdf",
+                        )
+                    } catch (t: Throwable) {
+                        if (cap == null) throw t
+                        // release 无内置资产：继续走缓存/下载
+                    }
+                }
+                val robot = cap ?: throw IllegalStateException("无 CAPS 模型信息")
+                var cached = ModelInstaller.loadValid(
+                    File(context.cacheDir, "models/$expected"), expected,
+                )
+                if (cached == null && !host.isNullOrBlank() &&
+                    robot.modelUrl.isNotBlank() && robot.webPort > 0
+                ) {
+                    val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                    val baseUrl = if (debuggable) {
+                        "http://$host:${robot.webPort}"
+                    } else {
+                        "https://$host:${robot.webPort}"
+                    }
+                    cached = ModelCache.ensure(
+                        context.applicationContext,
+                        baseUrl,
+                        robot.modelUrl,
+                        expected,
+                        robot.modelToken,
+                        shouldCancel = { job?.isActive != true },
+                    )
+                }
+                val bundle = cached ?: throw IllegalStateException("模型未缓存且无法下载")
                 UrdfSceneLoader.load(
-                    source = DirModelSource(cached.dir),
-                    urdfName = cached.urdf,
-                    label = "cache/${expected.take(12)}/${cached.urdf}",
+                    source = DirModelSource(bundle.dir),
+                    urdfName = bundle.urdf,
+                    label = "cache/${expected.take(12)}/${bundle.urdf}",
                 )
             }
             scene = loaded
-            glView?.let { it.setScene(loaded); it.renderer.zoom(1.55f); it.setLightTheme(light) }
-        } catch (_: Throwable) {
+            glView?.let {
+                it.setScene(loaded)
+                it.renderer.zoom(1.55f)
+                it.setLightTheme(light)
+            }
+        } catch (t: Throwable) {
+            loadError = t.message ?: "模型加载失败"
+            scene = null
         }
     }
 
@@ -136,7 +172,7 @@ fun LiveModelView(
     LaunchedEffect(light) { glView?.setLightTheme(light) }
 
     LaunchedEffect(status) {
-        demo = status != com.urc.controller.robot.LinkStatus.Connected
+        demo = status != LinkStatus.Connected
         glView?.setDemoEnabled(demo)
     }
 
@@ -169,5 +205,13 @@ fun LiveModelView(
                 }
             },
         )
+        if (scene == null) {
+            androidx.compose.material3.Text(
+                loadError ?: "加载模型…",
+                color = if (loadError != null) Color(0xFFFF8A80) else Color(0xFF8A94A6),
+                fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                modifier = Modifier.align(androidx.compose.ui.Alignment.Center),
+            )
+        }
     }
 }
